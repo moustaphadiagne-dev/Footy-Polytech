@@ -1,0 +1,4 @@
+Logos des promos : dépose ici tc1.png, tc2.png, dic1.png, dic2.png, dic3.png
+(carrés, fond transparent de préférence, 512 x 512 pixels suffisent).
+Un logo absent est remplacé par le nom de la promo dans un blason.
+Après l'ajout d'un logo, relance « Construire l'APK ».

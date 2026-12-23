@@ -1,0 +1,147 @@
+rules_version = '2';
+
+// Règles de sécurité de Footy Polytech.
+// À coller dans la console Firebase : Firestore Database > Règles > Publier.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function role() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) ? me().get('role', '') : ''; }
+    function isAdmin() { return role() == 'admin'; }
+    function isStaff() { return role() == 'admin' || role() == 'responsable'; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function promos() { return ['TC1', 'TC2', 'DIC1', 'DIC2', 'DIC3']; }
+
+    // ---------- Comptes ----------
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'promo', 'createdAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 60
+        && request.resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.promo in ['TC1', 'TC2', 'DIC1', 'DIC2', 'DIC3', 'AUTRE'];
+      allow update: if signedIn() && (
+          (request.auth.uid == uid
+            && changed().hasOnly(['name', 'promo', 'notifRappels', 'notifPromo'])
+            && request.resource.data.promo in ['TC1', 'TC2', 'DIC1', 'DIC2', 'DIC3', 'AUTRE'])
+          || (isAdmin() && request.auth.uid != uid
+            && changed().hasOnly(['role'])
+            && request.resource.data.role in ['', 'responsable']
+            && resource.data.get('role', '') != 'admin')
+        );
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // ---------- Joueurs des promos ----------
+    match /players/{pid} {
+      allow read: if signedIn();
+      allow create, update: if isStaff()
+        && request.resource.data.keys().hasOnly(['name', 'promo', 'pos', 'num', 'price', 'active', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2
+        && request.resource.data.promo in promos()
+        && request.resource.data.pos in ['ATT', 'MIL', 'DEF', 'GB']
+        && request.resource.data.num is int
+        && request.resource.data.price is number && request.resource.data.price >= 1 && request.resource.data.price <= 20;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Matchs ----------
+    match /matches/{mid} {
+      allow read: if signedIn();
+      allow create: if isStaff()
+        && request.resource.data.home in promos() && request.resource.data.away in promos()
+        && request.resource.data.home != request.resource.data.away
+        && request.resource.data.status == 'programme'
+        && request.resource.data.tally.size() == 0;
+      // Responsables : tout sauf les votes et ce que gère le serveur.
+      allow update: if (isStaff()
+          && !changed().hasAny(['tally', 'hdm', 'hdmDone', 'notified', 'createdAt'])
+          && request.resource.data.home in promos() && request.resource.data.away in promos()
+          && request.resource.data.status in ['programme', 'valide'])
+        || matchVote(mid);
+      allow delete: if isAdmin();
+
+      // Un vote : le bulletin (créé une seule fois) et +1 au compteur, ensemble, pendant les heures de vote.
+      function matchVote(mid) {
+        let pid = getAfter(/databases/$(database)/documents/matches/$(mid)/votes/$(request.auth.uid)).data.pid;
+        return signedIn()
+          && changed().hasOnly(['tally'])
+          && !exists(/databases/$(database)/documents/matches/$(mid)/votes/$(request.auth.uid))
+          && existsAfter(/databases/$(database)/documents/matches/$(mid)/votes/$(request.auth.uid))
+          && request.resource.data.tally.diff(resource.data.tally).affectedKeys().hasOnly([pid])
+          && request.resource.data.tally[pid] == resource.data.tally.get(pid, 0) + 1;
+      }
+
+      match /votes/{uid} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['pid', 'at'])
+          && get(/databases/$(database)/documents/matches/$(mid)).data.status == 'valide'
+          && request.time >= get(/databases/$(database)/documents/matches/$(mid)).data.voteOpen
+          && request.time < get(/databases/$(database)/documents/matches/$(mid)).data.voteClose
+          && get(/databases/$(database)/documents/matches/$(mid)).data.lineup.hasAny([request.resource.data.pid])
+          && getAfter(/databases/$(database)/documents/matches/$(mid)).data.tally.get(request.resource.data.pid, 0)
+             == get(/databases/$(database)/documents/matches/$(mid)).data.tally.get(request.resource.data.pid, 0) + 1;
+      }
+    }
+
+    // ---------- Joueur de la semaine ----------
+    match /weeks/{wid} {
+      allow read: if signedIn();
+      allow update: if signedIn()
+        && changed().hasOnly(['tally'])
+        && !exists(/databases/$(database)/documents/weeks/$(wid)/votes/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/weeks/$(wid)/votes/$(request.auth.uid))
+        && request.resource.data.tally.diff(resource.data.tally).affectedKeys()
+             .hasOnly([getAfter(/databases/$(database)/documents/weeks/$(wid)/votes/$(request.auth.uid)).data.pid]);
+
+      match /votes/{uid} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['pid', 'at'])
+          && get(/databases/$(database)/documents/weeks/$(wid)).data.get('single', false) == false
+          && request.time < get(/databases/$(database)/documents/weeks/$(wid)).data.closeAt
+          && get(/databases/$(database)/documents/weeks/$(wid)).data.candidateIds.hasAny([request.resource.data.pid])
+          && getAfter(/databases/$(database)/documents/weeks/$(wid)).data.tally.get(request.resource.data.pid, 0)
+             == get(/databases/$(database)/documents/weeks/$(wid)).data.tally.get(request.resource.data.pid, 0) + 1;
+      }
+    }
+
+    // ---------- Fantasy ----------
+    match /fantasy/{uid} {
+      function unlocked() {
+        return !exists(/databases/$(database)/documents/config/fantasy)
+          || get(/databases/$(database)/documents/config/fantasy).data.get('locked', false) == false;
+      }
+      function validTeam() {
+        let t = request.resource.data;
+        return t.players is list && t.players.size() == 5
+          && t.captain is string && t.players.hasAny([t.captain])
+          && t.teamName is string && t.teamName.size() >= 1 && t.teamName.size() <= 30;
+      }
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && unlocked() && validTeam()
+        && request.resource.data.keys().hasOnly(['teamName', 'players', 'captain', 'ownerName', 'promo', 'updatedAt']);
+      allow update: if signedIn() && request.auth.uid == uid && unlocked() && validTeam()
+        && changed().hasOnly(['teamName', 'players', 'captain', 'ownerName', 'promo', 'updatedAt']);
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // ---------- Calculé par le serveur, lisible par tous ----------
+    match /stats/{doc} {
+      allow read: if signedIn();
+    }
+    match /config/{doc} {
+      allow read: if signedIn();
+    }
+
+    // ---------- Historique des modifications ----------
+    match /logs/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['at', 'by', 'byName', 'text'])
+        && request.resource.data.by == request.auth.uid;
+    }
+  }
+}

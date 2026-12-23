@@ -1,0 +1,8 @@
+{
+  "name": "footy-admin-scripts",
+  "private": true,
+  "description": "Commandes d'administration de Footy Polytech (lancées par le robot « Administration »).",
+  "dependencies": {
+    "firebase-admin": "^14.6.0"
+  }
+}

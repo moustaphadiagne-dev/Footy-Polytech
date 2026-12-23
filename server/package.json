@@ -1,0 +1,16 @@
+{
+  "name": "footy-server",
+  "private": true,
+  "description": "Le serveur de Footy Polytech, lancé toutes les 30 minutes par GitHub Actions.",
+  "main": "lib/run.js",
+  "scripts": {
+    "build": "tsc",
+    "tick": "node lib/run.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.6.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}

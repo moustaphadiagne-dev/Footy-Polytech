@@ -1,0 +1,263 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../models.dart';
+
+/// Toutes les lectures et écritures dans la base, au même endroit.
+class Data {
+  static String get uid => FirebaseAuth.instance.currentUser?.uid ?? '';
+
+  // ---------- Profil ----------
+
+  static Future<void> createProfile({required String name, required String email, required String promo}) {
+    return userRef(uid).set({
+      'name': name.trim(),
+      'email': email.trim().toLowerCase(),
+      'promo': promo,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  static Future<void> updateProfile(Map<String, dynamic> fields) => userRef(uid).update(fields);
+
+  // ---------- Matchs ----------
+
+  static CollectionReference<Map<String, dynamic>> get matches => fs.collection('matches');
+
+  /// Les derniers matchs et les prochains, du plus récent au plus ancien.
+  static Stream<List<Game>> recentMatches({int limit = 12}) => matches
+      .orderBy('kickoff', descending: true)
+      .limit(limit)
+      .snapshots()
+      .map((q) => q.docs.map(Game.new).toList());
+
+  /// Matchs à venir (et ceux commencés depuis moins de 3 heures), du plus proche au plus lointain.
+  static Stream<List<Game>> upcomingMatches({int limit = 10}) => matches
+      .where('kickoff', isGreaterThanOrEqualTo: Timestamp.fromDate(nowSn().subtract(const Duration(hours: 3))))
+      .orderBy('kickoff')
+      .limit(limit)
+      .snapshots()
+      .map((q) => q.docs.map(Game.new).toList());
+
+  /// Matchs déjà commencés, du plus récent au plus ancien.
+  static Stream<List<Game>> pastMatches({int limit = 10}) => matches
+      .where('kickoff', isLessThan: Timestamp.fromDate(nowSn()))
+      .orderBy('kickoff', descending: true)
+      .limit(limit)
+      .snapshots()
+      .map((q) => q.docs.map(Game.new).toList());
+
+  /// Matchs d'un jour donné (heure du Sénégal).
+  static Stream<List<Game>> matchesOn(DateTime day) {
+    final start = DateTime.utc(day.year, day.month, day.day);
+    return matches
+        .where('kickoff', isGreaterThanOrEqualTo: Timestamp.fromDate(start))
+        .where('kickoff', isLessThan: Timestamp.fromDate(start.add(const Duration(days: 1))))
+        .orderBy('kickoff')
+        .snapshots()
+        .map((q) => q.docs.map(Game.new).toList());
+  }
+
+  static Stream<Game> match(String id) => matches.doc(id).snapshots().map(Game.new);
+
+  // ---------- Votes ----------
+
+  static Future<bool> hasVotedMatch(String matchId) async =>
+      (await matches.doc(matchId).collection('votes').doc(uid).get()).exists;
+
+  /// Un vote par personne : le bulletin et le compteur changent ensemble, sinon rien ne change.
+  static Future<void> voteMatch(String matchId, String pid) {
+    final batch = fs.batch();
+    batch.set(matches.doc(matchId).collection('votes').doc(uid), {'pid': pid, 'at': FieldValue.serverTimestamp()});
+    batch.update(matches.doc(matchId), {'tally.$pid': FieldValue.increment(1)});
+    return batch.commit();
+  }
+
+  static DocumentReference<Map<String, dynamic>> week(String wid) => fs.collection('weeks').doc(wid);
+
+  static Future<bool> hasVotedWeek(String wid) async => (await week(wid).collection('votes').doc(uid).get()).exists;
+
+  static Future<void> voteWeek(String wid, String pid) {
+    final batch = fs.batch();
+    batch.set(week(wid).collection('votes').doc(uid), {'pid': pid, 'at': FieldValue.serverTimestamp()});
+    batch.update(week(wid), {'tally.$pid': FieldValue.increment(1)});
+    return batch.commit();
+  }
+
+  // ---------- Fantasy ----------
+
+  static DocumentReference<Map<String, dynamic>> fantasy(String userId) => fs.collection('fantasy').doc(userId);
+
+  static Future<void> saveFantasy({
+    required String teamName,
+    required List<String> players,
+    required String captain,
+    required UserProfile me,
+  }) {
+    return fantasy(uid).set({
+      'teamName': teamName.trim(),
+      'players': players,
+      'captain': captain,
+      'ownerName': me.name,
+      'promo': me.promo,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  static Future<void> setCaptain(String pid) =>
+      fantasy(uid).update({'captain': pid, 'updatedAt': FieldValue.serverTimestamp()});
+
+  // ---------- Espace responsable ----------
+
+  static CollectionReference<Map<String, dynamic>> get players => fs.collection('players');
+
+  static Stream<List<Player>> playersOf(String promo) => players.where('promo', isEqualTo: promo).snapshots().map((q) {
+        final list = q.docs.map(Player.fromDoc).where((p) => p.active).toList();
+        list.sort((a, b) => a.num.compareTo(b.num));
+        return list;
+      });
+
+  static Future<List<Player>> playersOfOnce(String promo) async {
+    final q = await players.where('promo', isEqualTo: promo).get();
+    final list = q.docs.map(Player.fromDoc).where((p) => p.active).toList();
+    list.sort((a, b) => a.num.compareTo(b.num));
+    return list;
+  }
+
+  static Future<void> savePlayer({
+    String? id,
+    required String name,
+    required String promo,
+    required String pos,
+    required int num,
+    required double price,
+    required String byName,
+  }) async {
+    final data = {
+      'name': name.trim(),
+      'promo': promo,
+      'pos': pos,
+      'num': num,
+      'price': price,
+      'active': true,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+    if (id == null) {
+      await players.add(data);
+      await log(byName, 'a ajouté $name (${promoLabel(promo)})');
+    } else {
+      await players.doc(id).update(data);
+      await log(byName, 'a modifié $name (${promoLabel(promo)})');
+    }
+  }
+
+  static Future<void> removePlayer(Player p, String byName) async {
+    await players.doc(p.id).update({'active': false, 'updatedAt': FieldValue.serverTimestamp()});
+    await log(byName, 'a retiré ${p.name} de l\'effectif ${promoLabel(p.promo)}');
+  }
+
+  static Future<void> saveMatch({
+    String? id,
+    required String home,
+    required String away,
+    required DateTime kickoff,
+    required String field,
+    required int round,
+    required String refereeUid,
+    required String refereeName,
+    required String byName,
+  }) async {
+    final data = {
+      'home': home,
+      'away': away,
+      'kickoff': Timestamp.fromDate(kickoff),
+      'field': field.trim(),
+      'round': round,
+      'refereeUid': refereeUid,
+      'refereeName': refereeName,
+      'voteOpen': Timestamp.fromDate(voteOpenFor(kickoff)),
+      'voteClose': Timestamp.fromDate(voteCloseFor(kickoff)),
+      'updatedAt': FieldValue.serverTimestamp(),
+      'updatedBy': uid,
+    };
+    final title = '${promoLabel(home)} – ${promoLabel(away)}';
+    if (id == null) {
+      await matches.add({
+        ...data,
+        'status': 'programme',
+        'goals': <Map<String, dynamic>>[],
+        'cards': <Map<String, dynamic>>[],
+        'lineup': <String>[],
+        'names': <String, String>{},
+        'tally': <String, int>{},
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      await log(byName, 'a programmé $title (${dateTimeLabel(kickoff)})');
+    } else {
+      await matches.doc(id).update(data);
+      await log(byName, 'a modifié le programme de $title');
+    }
+  }
+
+  static Future<void> deleteMatch(Game m, String byName) async {
+    await matches.doc(m.id).delete();
+    await log(byName, 'a supprimé le match ${m.title}');
+  }
+
+  static Future<void> saveResult({
+    required Game m,
+    required List<Goal> goals,
+    required List<CardEvent> cards,
+    required List<String> lineup,
+    required Map<String, String> names,
+    required String byName,
+  }) async {
+    final wasValidated = m.validated;
+    await matches.doc(m.id).update({
+      'goals': goals.map((g) => g.toMap()).toList(),
+      'cards': cards.map((c) => c.toMap()).toList(),
+      'lineup': lineup,
+      'names': names,
+      'status': 'valide',
+      'updatedAt': FieldValue.serverTimestamp(),
+      'updatedBy': uid,
+    });
+    final h = goals.where((g) => g.team == m.home).length;
+    final a = goals.where((g) => g.team == m.away).length;
+    await log(byName, '${wasValidated ? 'a corrigé' : 'a validé'} ${m.title} ($h – $a)');
+  }
+
+  // ---------- Responsables ----------
+
+  static Stream<List<UserProfile>> staff() => fs
+      .collection('users')
+      .where('role', whereIn: ['admin', 'responsable'])
+      .snapshots()
+      .map((q) => q.docs.map(UserProfile.new).toList());
+
+  static Future<List<UserProfile>> findUserByEmail(String email) async {
+    final q = await fs.collection('users').where('email', isEqualTo: email.trim().toLowerCase()).limit(5).get();
+    return q.docs.map(UserProfile.new).toList();
+  }
+
+  static Future<void> setRole(UserProfile u, String role, String byName) async {
+    await userRef(u.uid).update({'role': role});
+    await log(byName, role.isEmpty ? 'a retiré le rôle de responsable à ${u.name}' : 'a nommé ${u.name} responsable');
+  }
+
+  // ---------- Historique ----------
+
+  static Future<void> log(String byName, String text) => fs.collection('logs').add({
+        'at': FieldValue.serverTimestamp(),
+        'by': uid,
+        'byName': byName,
+        'text': text,
+      });
+
+  static Stream<List<Map<String, dynamic>>> logs({int limit = 15}) => fs
+      .collection('logs')
+      .orderBy('at', descending: true)
+      .limit(limit)
+      .snapshots()
+      .map((q) => q.docs.map((d) => d.data()).toList());
+}

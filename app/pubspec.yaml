@@ -1,0 +1,40 @@
+name: footy
+description: "Footy Polytech — les interclasses de l'ÉPT dans ta poche."
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+# Les versions ne sont pas figées : `flutter pub get` prend les plus récentes
+# compatibles entre elles.
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  firebase_core:
+  firebase_auth:
+  cloud_firestore:
+  firebase_messaging:
+  google_fonts:
+  intl:
+
+dev_dependencies:
+  flutter_lints:
+  flutter_launcher_icons:
+
+# Icône de l'app : remplace footy_icon.png (carré, 1024 x 1024 pixels) pour la changer.
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "footy_icon.png"
+  adaptive_icon_background: "#EDE3CF"
+  adaptive_icon_foreground: "footy_icon.png"
+
+flutter:
+  uses-material-design: true
+  # Logos des promos : tc1.png, tc2.png, dic1.png, dic2.png, dic3.png (carrés, fond transparent).
+  # Un logo absent est remplacé par le nom de la promo dans un blason.
+  assets:
+    - assets/logos/
