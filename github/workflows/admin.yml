@@ -1,0 +1,50 @@
+# Les commandes d'administration, depuis le navigateur.
+# Onglet Actions > « Administration » > Run workflow, choisis la commande et ses arguments.
+# Le résultat s'affiche en cliquant sur le passage, puis sur l'étape « Commande ».
+name: Administration
+
+on:
+  workflow_dispatch:
+    inputs:
+      commande:
+        description: "Commande"
+        required: true
+        type: choice
+        options:
+          - nommer-admin
+          - importer-effectifs
+          - importer-calendrier
+          - tout-recalculer
+      arguments:
+        description: "Arguments (voir le guide), par exemple ton e-mail pour nommer-admin"
+        required: false
+        default: ""
+
+jobs:
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer
+        run: |
+          npm ci --prefix scripts --no-audit --no-fund
+          npm ci --prefix server --no-audit --no-fund
+          npm run build --prefix server
+      - name: Commande
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          COMMANDE: ${{ inputs.commande }}
+          ARGS: ${{ inputs.arguments }}
+        run: |
+          set -f
+          case "$COMMANDE" in
+            nommer-admin)        cd scripts && node nommer-admin.js $ARGS ;;
+            importer-effectifs)  cd scripts && node importer-effectifs.js ;;
+            importer-calendrier) cd scripts && node importer-calendrier.js ;;
+            tout-recalculer)     cd server && node lib/run.js --tout ;;
+            *) echo "Commande inconnue : $COMMANDE"; exit 1 ;;
+          esac
