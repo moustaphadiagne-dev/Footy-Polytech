@@ -3,9 +3,14 @@
 // Usage (dossier app) : node tool/gen_firebase_options.js
 const fs = require("fs");
 
-const raw = process.env.GOOGLE_SERVICES_JSON;
+// Le contenu vient du secret GOOGLE_SERVICES_JSON ; à défaut, du fichier app/google-services.json du dépôt.
+let raw = (process.env.GOOGLE_SERVICES_JSON || "").trim();
+if (!raw && fs.existsSync("google-services.json")) {
+  raw = fs.readFileSync("google-services.json", "utf8").replace(/^\uFEFF/, "").trim();
+  console.log("Secret absent : utilisation du fichier app/google-services.json du dépôt.");
+}
 if (!raw) {
-  console.error("Secret GOOGLE_SERVICES_JSON manquant : ajoute-le dans GitHub (voir le guide).");
+  console.error("google-services.json introuvable : dépose-le dans le dossier app du dépôt (ou crée le secret GOOGLE_SERVICES_JSON).");
   process.exit(1);
 }
 let json;
