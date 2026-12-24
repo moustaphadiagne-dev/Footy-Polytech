@@ -217,6 +217,61 @@ class _ShieldClipper extends CustomClipper<Path> {
 }
 
 /// Miniature de maillot : corps noir, épaules et col jaunes, nom de la promo sur la poitrine.
+/// Couleurs et motifs du maillot de chaque promo (d'après les vrais maillots).
+class JerseyStyle {
+  final Color body, sleeve, collar, text, outline;
+  final Color? yoke, lower, cuff, sleeveStripe, piping, shoulder3, side, collarTrim;
+  final bool vNeck;
+  const JerseyStyle({
+    required this.body,
+    required this.sleeve,
+    required this.collar,
+    required this.text,
+    required this.outline,
+    this.yoke,
+    this.lower,
+    this.cuff,
+    this.sleeveStripe,
+    this.piping,
+    this.shoulder3,
+    this.side,
+    this.collarTrim,
+    this.vNeck = false,
+  });
+}
+
+const _blanc = Color(0xFFF4F4F0);
+const jerseyStyles = <String, JerseyStyle>{
+  // 54e : maillot vert, épaules blanches (en attendant un maillot de promo).
+  'TC1': JerseyStyle(
+      body: Color(0xFF5BCB3A), sleeve: Color(0xFF5BCB3A), yoke: _blanc,
+      collar: Color(0xFF3E9A28), text: Color(0xFF14401A), outline: Color(0xFF14401A)),
+  // 53e Domingo : corps noir, haut et manches blancs, bandes noires, liseré doré, col V.
+  'TC2': JerseyStyle(
+      body: Color(0xFF121212), sleeve: _blanc, yoke: _blanc, cuff: Color(0xFF121212),
+      sleeveStripe: Color(0xFF121212), piping: Color(0xFFC9A54A), collar: Color(0xFF121212),
+      vNeck: true, text: Color(0xFFD4AF37), outline: Color(0xFF121212)),
+  // 52e : gris avec le bas en diagonale noire, trois bandes jaunes sur les épaules.
+  'DIC1': JerseyStyle(
+      body: Color(0xFFA3A3A0), sleeve: Color(0xFFA3A3A0), lower: Color(0xFF161616),
+      shoulder3: Color(0xFFF2C51F), cuff: Color(0xFF161616), collar: Color(0xFF161616),
+      text: Color(0xFFF2C51F), outline: Color(0xFF161616)),
+  // 51e : corps sable, haut et manches blancs, col V.
+  'DIC2': JerseyStyle(
+      body: Color(0xFFCDB080), sleeve: Color(0xFFF4F1EA), yoke: Color(0xFFF4F1EA),
+      collar: Color(0xFFB89A68), vNeck: true, text: Color(0xFF4A3518), outline: Color(0xFF6B5530)),
+  // 50e : noir, manches gris foncé, touches roses.
+  'DIC3': JerseyStyle(
+      body: Color(0xFF141414), sleeve: Color(0xFF2A2A2A), collar: Color(0xFF141414),
+      collarTrim: Color(0xFFFF4FA3), side: Color(0xFFFF4FA3), cuff: Color(0xFFFF4FA3),
+      text: Color(0xFFFF4FA3), outline: Color(0xFF0A0A0A)),
+};
+
+/// Maillot noir et or par défaut (promo inconnue).
+const _defaultJersey = JerseyStyle(
+    body: Color(0xFF111111), sleeve: Color(0xFFE9C53A), cuff: Color(0xFF111111),
+    collar: Color(0xFFE9C53A), vNeck: true, text: Color(0xFFE9C53A), outline: Color(0xFFE9C53A));
+
 class Jersey extends StatelessWidget {
   final String promo;
   final double size;
@@ -224,16 +279,17 @@ class Jersey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final style = jerseyStyles[promo] ?? _defaultJersey;
     return SizedBox(
       width: size,
       height: size,
       child: Stack(children: [
-        Positioned.fill(child: CustomPaint(painter: _JerseyPainter())),
+        Positioned.fill(child: CustomPaint(painter: _JerseyPainter(style))),
         Positioned(
           left: 0,
           right: 0,
           top: size * .42,
-          child: Text(promoLabel(promo), textAlign: TextAlign.center, style: big(size * .22, color: C.gold, height: 1)),
+          child: Text(promoLabel(promo), textAlign: TextAlign.center, style: big(size * .22, color: style.text, height: 1)),
         ),
       ]),
     );
@@ -241,75 +297,83 @@ class Jersey extends StatelessWidget {
 }
 
 class _JerseyPainter extends CustomPainter {
+  final JerseyStyle s;
+  _JerseyPainter(this.s);
+
   @override
   void paint(Canvas canvas, Size size) {
     final k = size.width / 58;
-    Offset p(double x, double y) => Offset(x * k, y * k);
-    final body = Path()
-      ..moveTo(p(19, 3).dx, p(19, 3).dy)
-      ..lineTo(p(8, 8).dx, p(8, 8).dy)
-      ..lineTo(p(1, 20).dx, p(1, 20).dy)
-      ..lineTo(p(10, 26).dx, p(10, 26).dy)
-      ..lineTo(p(13, 22).dx, p(13, 22).dy)
-      ..lineTo(p(13, 56).dx, p(13, 56).dy)
-      ..lineTo(p(45, 56).dx, p(45, 56).dy)
-      ..lineTo(p(45, 22).dx, p(45, 22).dy)
-      ..lineTo(p(48, 26).dx, p(48, 26).dy)
-      ..lineTo(p(57, 20).dx, p(57, 20).dy)
-      ..lineTo(p(50, 8).dx, p(50, 8).dy)
-      ..lineTo(p(39, 3).dx, p(39, 3).dy)
-      ..quadraticBezierTo(p(29, 12).dx, p(29, 12).dy, p(19, 3).dx, p(19, 3).dy)
+    canvas.save();
+    canvas.scale(k, k);
+
+    Path poly(List<List<double>> pts) {
+      final path = Path()..moveTo(pts[0][0], pts[0][1]);
+      for (final q in pts.skip(1)) {
+        path.lineTo(q[0], q[1]);
+      }
+      return path;
+    }
+
+    final body = poly([[19, 3], [8, 8], [1, 20], [10, 26], [13, 22], [13, 56], [45, 56], [45, 22], [48, 26], [57, 20], [50, 8], [39, 3]])
+      ..quadraticBezierTo(29, 12, 19, 3)
       ..close();
-    canvas.drawPath(body, Paint()..color = const Color(0xFF111111));
-    canvas.drawPath(
-        body,
-        Paint()
-          ..color = C.gold
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5 * k
-          ..strokeJoin = StrokeJoin.round);
-    final gold = Paint()..color = C.gold;
-    final left = Path()
-      ..moveTo(p(19, 3).dx, p(19, 3).dy)
-      ..lineTo(p(8, 8).dx, p(8, 8).dy)
-      ..lineTo(p(1, 20).dx, p(1, 20).dy)
-      ..lineTo(p(10, 26).dx, p(10, 26).dy)
-      ..lineTo(p(13, 22).dx, p(13, 22).dy)
-      ..lineTo(p(14, 15).dx, p(14, 15).dy)
-      ..quadraticBezierTo(p(16, 9).dx, p(16, 9).dy, p(21, 7).dx, p(21, 7).dy)
+    final left = poly([[19, 3], [8, 8], [1, 20], [10, 26], [13, 22], [14, 15]])
+      ..quadraticBezierTo(16, 9, 21, 7)
       ..close();
-    final right = Path()
-      ..moveTo(p(39, 3).dx, p(39, 3).dy)
-      ..lineTo(p(50, 8).dx, p(50, 8).dy)
-      ..lineTo(p(57, 20).dx, p(57, 20).dy)
-      ..lineTo(p(48, 26).dx, p(48, 26).dy)
-      ..lineTo(p(45, 22).dx, p(45, 22).dy)
-      ..lineTo(p(44, 15).dx, p(44, 15).dy)
-      ..quadraticBezierTo(p(42, 9).dx, p(42, 9).dy, p(37, 7).dx, p(37, 7).dy)
+    final right = poly([[39, 3], [50, 8], [57, 20], [48, 26], [45, 22], [44, 15]])
+      ..quadraticBezierTo(42, 9, 37, 7)
       ..close();
-    canvas.drawPath(left, gold);
-    canvas.drawPath(right, gold);
-    final band = Paint()
-      ..color = const Color(0xFF111111)
-      ..strokeWidth = 2.4 * k
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(p(3, 18), p(11, 23), band);
-    canvas.drawLine(p(55, 18), p(47, 23), band);
-    final collar = Path()
-      ..moveTo(p(21, 4).dx, p(21, 4).dy)
-      ..lineTo(p(29, 15).dx, p(29, 15).dy)
-      ..lineTo(p(37, 4).dx, p(37, 4).dy);
-    canvas.drawPath(
-        collar,
-        Paint()
-          ..color = C.gold
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3 * k
-          ..strokeJoin = StrokeJoin.round);
+    Paint fill(Color c) => Paint()..color = c;
+    Paint line(Color c, double w) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.drawPath(body, fill(s.body));
+    canvas.save();
+    canvas.clipPath(body);
+    if (s.lower != null) {
+      canvas.drawPath(poly([[13, 33], [45, 50], [45, 57], [13, 57]])..close(), fill(s.lower!));
+    }
+    if (s.side != null) {
+      canvas.drawRect(const Rect.fromLTWH(13, 26, 1.4, 31), fill(s.side!));
+      canvas.drawRect(const Rect.fromLTWH(43.6, 26, 1.4, 31), fill(s.side!));
+    }
+    canvas.drawPath(left, fill(s.sleeve));
+    canvas.drawPath(right, fill(s.sleeve));
+    if (s.yoke != null) canvas.drawRect(const Rect.fromLTWH(0, 0, 58, 13), fill(s.yoke!));
+    if (s.sleeveStripe != null) {
+      canvas.drawLine(const Offset(13.5, 6), const Offset(15.5, 14), line(s.sleeveStripe!, 2.4));
+      canvas.drawLine(const Offset(44.5, 6), const Offset(42.5, 14), line(s.sleeveStripe!, 2.4));
+    }
+    if (s.piping != null) canvas.drawLine(const Offset(13, 13.5), const Offset(45, 13.5), line(s.piping!, .9));
+    if (s.shoulder3 != null) {
+      for (final d in [0.0, 1.6, 3.2]) {
+        canvas.drawLine(Offset(20 - d * .4, 4 + d), Offset(6 - d * .3, 13 + d * .9), line(s.shoulder3!, .8));
+        canvas.drawLine(Offset(38 + d * .4, 4 + d), Offset(52 + d * .3, 13 + d * .9), line(s.shoulder3!, .8));
+      }
+    }
+    if (s.cuff != null) {
+      canvas.drawLine(const Offset(3, 18), const Offset(11, 23), line(s.cuff!, 2.4));
+      canvas.drawLine(const Offset(55, 18), const Offset(47, 23), line(s.cuff!, 2.4));
+    }
+    canvas.restore();
+    canvas.drawPath(body, line(s.outline, 1.5));
+
+    if (s.vNeck) {
+      canvas.drawPath(poly([[21, 4], [29, 15], [37, 4]]), line(s.collar, 3));
+    } else {
+      canvas.drawPath(Path()..moveTo(20.5, 4)..cubicTo(23, 10, 35, 10, 37.5, 4), line(s.collar, 3));
+      if (s.collarTrim != null) {
+        canvas.drawPath(Path()..moveTo(21, 6)..cubicTo(23.5, 11.3, 34.5, 11.3, 37, 6), line(s.collarTrim!, .8));
+      }
+    }
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _JerseyPainter old) => old.s != s;
 }
 
 /// Case de statistique : grand chiffre et libellé.
