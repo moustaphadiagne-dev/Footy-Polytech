@@ -1,0 +1,78 @@
+# Construit la version web de Footy Polytech (pour les iPhone et les ordinateurs)
+# et la publie gratuitement sur Firebase Hosting : https://<ton-projet>.web.app
+# Onglet Actions > « Publier la version web » > Run workflow (environ 8 minutes).
+name: Publier la version web
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: web
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérifier la configuration web
+        working-directory: app
+        run: |
+          if [ ! -f firebase_web_config.txt ]; then
+            echo "::error::Fichier manquant : app/firebase_web_config.txt (le bloc firebaseConfig de ton app Web Firebase, voir le guide)."
+            exit 1
+          fi
+          for f in lib/main.dart pubspec.yaml footy_icon.png icons_web.yaml firebase.json tool/patch_web.js tool/gen_firebase_options.js; do
+            if [ ! -f "$f" ]; then echo "::error::Fichier manquant : app/$f"; exit 1; fi
+          done
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Créer le dossier web
+        working-directory: app
+        run: |
+          flutter create --org sn.ept --project-name footy --platforms web .
+          rm -f test/widget_test.dart
+          flutter pub get
+          node tool/patch_web.js
+          dart run flutter_launcher_icons -f icons_web.yaml
+
+      - name: Relier l'app à Firebase
+        working-directory: app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: node tool/gen_firebase_options.js --web
+
+      - name: Vérifier le code
+        working-directory: app
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
+
+      - name: Construire le site
+        working-directory: app
+        run: flutter build web --release
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Publier sur Firebase Hosting
+        working-directory: app
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Secret FIREBASE_SERVICE_ACCOUNT manquant (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/cle.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/cle.json"
+          PROJET=$(cat .firebase_project)
+          npx --yes firebase-tools@latest deploy --only hosting --project "$PROJET" --non-interactive
+          rm -f "$RUNNER_TEMP/cle.json"
+          echo ""
+          echo "Version web en ligne : https://$PROJET.web.app"
