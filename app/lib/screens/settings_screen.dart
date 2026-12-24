@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -72,6 +73,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   if (widget.me.isStaff) Tag(widget.me.isAdmin ? 'ADMIN' : 'RESPONSABLE'),
                 ]),
               ),
+              if (!kIsWeb) ...[
               const SectionTitle('Notifications'),
               Panel(
                 padding: const EdgeInsets.symmetric(vertical: 4),
@@ -100,6 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
                 child: Text('Les scores, les nouveaux matchs et l\'ouverture des votes arrivent toujours.', style: body(12, color: C.muted)),
               ),
+              ],
               const SectionTitle('Ma promo'),
               PromoPicker(
                 value: _promo,
