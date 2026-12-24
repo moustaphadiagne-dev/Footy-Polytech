@@ -1,0 +1,9 @@
+const firebaseConfig = {
+  apiKey: "AIzaSyBaUasd8wQRkAXT8jjvNSmTaglMH2dwo7c",
+  authDomain: "footy-polytech.firebaseapp.com",
+  projectId: "footy-polytech",
+  storageBucket: "footy-polytech.firebasestorage.app",
+  messagingSenderId: "940416033699",
+  appId: "1:940416033699:web:17454709a025300e21b016",
+  measurementId: "G-1F9CS10NEK"
+}
