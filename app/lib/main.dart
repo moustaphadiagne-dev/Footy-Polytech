@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -21,9 +23,65 @@ Future<void> _onBackgroundMessage(RemoteMessage message) async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  if (!kIsWeb) FirebaseMessaging.onBackgroundMessage(_onBackgroundMessage);
+
+  // Au lieu d'une page blanche, toute erreur grave s'affiche en clair à l'écran.
+  ErrorWidget.builder = (details) => ErrorScreen(details.exception, inline: true);
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint('Erreur : $error\n$stack');
+    if (!_started) runApp(ErrorScreen(error));
+    return true;
+  };
+
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    if (!kIsWeb) FirebaseMessaging.onBackgroundMessage(_onBackgroundMessage);
+  } catch (e, s) {
+    debugPrint('Erreur au démarrage : $e\n$s');
+    runApp(ErrorScreen(e));
+    return;
+  }
+  _started = true;
   runApp(const FootyApp());
+}
+
+bool _started = false;
+
+/// Écran affiché quand l'app ne peut pas démarrer : le message aide à trouver la cause.
+class ErrorScreen extends StatelessWidget {
+  const ErrorScreen(this.error, {super.key, this.inline = false});
+  final Object error;
+  final bool inline;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = Container(
+      color: const Color(0xFFEDE3CF),
+      padding: const EdgeInsets.all(24),
+      alignment: Alignment.center,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Oups, Footy Polytech n\'a pas pu s\'afficher',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF121212))),
+            const SizedBox(height: 12),
+            const Text(
+                'Recharge la page. Si ça continue, essaie un autre navigateur ou une fenêtre privée, '
+                'puis envoie ce message à un responsable :',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: Color(0xFF5A5040))),
+            const SizedBox(height: 16),
+            SelectableText('$error',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, fontFamily: 'monospace', color: Color(0xFFC2410C))),
+          ],
+        ),
+      ),
+    );
+    if (inline) return Material(child: body);
+    return MaterialApp(debugShowCheckedModeBanner: false, home: Material(child: body));
+  }
 }
 
 class FootyApp extends StatelessWidget {
@@ -44,6 +102,23 @@ class FootyApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       home: const AuthGate(),
+      // Sur ordinateur : l'app reste à la largeur d'un téléphone, centrée sur fond beige.
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        if (mq.size.width <= 520) return child!;
+        return ColoredBox(
+          color: C.line,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: MediaQuery(
+                data: mq.copyWith(size: Size(480, mq.size.height)),
+                child: ClipRect(child: child!),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -58,12 +133,14 @@ class AuthGate extends StatelessWidget {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, auth) {
+        if (auth.hasError) return ErrorScreen(auth.error!, inline: true);
         if (auth.connectionState == ConnectionState.waiting) return const Splash();
         final user = auth.data;
         if (user == null) return const IntroScreen();
         return StreamBuilder(
           stream: userRef(user.uid).snapshots(),
           builder: (context, snap) {
+            if (snap.hasError) return ErrorScreen(snap.error!, inline: true);
             if (!snap.hasData) return const Splash();
             if (!snap.data!.exists) return CompleteProfileScreen(email: user.email ?? '');
             return Shell(me: UserProfile(snap.data!));
