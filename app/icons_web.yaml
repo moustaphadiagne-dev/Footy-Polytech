@@ -1,0 +1,10 @@
+# Icônes de la version web (utilisé seulement par le robot « Publier la version web »).
+flutter_launcher_icons:
+  android: false
+  ios: false
+  image_path: "footy_icon.png"
+  web:
+    generate: true
+    image_path: "footy_icon.png"
+    background_color: "#EDE3CF"
+    theme_color: "#121212"
