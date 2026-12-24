@@ -71,7 +71,7 @@ jobs:
           fi
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/cle.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/cle.json"
-          PROJET=$(cat .firebase_project)
+          PROJET=$(node -e "console.log(require(process.argv[1]).project_id)" "$RUNNER_TEMP/cle.json")
           npx --yes firebase-tools@latest deploy --only hosting --project "$PROJET" --non-interactive
           rm -f "$RUNNER_TEMP/cle.json"
           echo ""
