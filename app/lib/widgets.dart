@@ -217,6 +217,62 @@ class _ShieldClipper extends CustomClipper<Path> {
 }
 
 /// Miniature de maillot : corps noir, épaules et col jaunes, nom de la promo sur la poitrine.
+/// Panneau d'alerte façon Fantasy PL : jaune = incertain ou indisponible, rouge = blessé.
+class StatusSign extends StatelessWidget {
+  final String status;
+  final double size;
+  const StatusSign(this.status, {super.key, this.size = 18});
+
+  static Color colorOf(String status) => status == 'blesse' ? const Color(0xFFD7261E) : const Color(0xFFF5C518);
+
+  @override
+  Widget build(BuildContext context) {
+    if (status != 'indispo' && status != 'blesse') return const SizedBox.shrink();
+    return Semantics(
+      label: status == 'blesse' ? 'Blessé' : 'Incertain ou indisponible',
+      child: SizedBox(width: size, height: size, child: CustomPaint(painter: _SignPainter(colorOf(status), status == 'blesse'))),
+    );
+  }
+}
+
+class _SignPainter extends CustomPainter {
+  final Color color;
+  final bool red;
+  _SignPainter(this.color, this.red);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final r = w * .12;
+    final tri = Path()
+      ..moveTo(w / 2, h * .1)
+      ..lineTo(w * .93, h * .88)
+      ..lineTo(w * .07, h * .88)
+      ..close();
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = r;
+    canvas.drawPath(tri, stroke..color = const Color(0xFF121212));
+    canvas.drawPath(tri, Paint()..color = color);
+    canvas.drawPath(tri, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = r * .55
+      ..color = color);
+    final ink = red ? Colors.white : const Color(0xFF121212);
+    final bar = Paint()
+      ..color = ink
+      ..strokeWidth = w * .13
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(w / 2, h * .38), Offset(w / 2, h * .6), bar);
+    canvas.drawCircle(Offset(w / 2, h * .75), w * .072, Paint()..color = ink);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SignPainter old) => old.color != color;
+}
+
 /// Couleurs et motifs du maillot de chaque promo (d'après les vrais maillots).
 class JerseyStyle {
   final Color body, sleeve, collar, text, outline;

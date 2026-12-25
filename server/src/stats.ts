@@ -60,6 +60,8 @@ export async function computeSeason(matches: Match[], players: Map<string, Playe
       num: p.num ?? 0,
       price: p.price ?? 0,
       active: p.active !== false,
+      status: p.status ?? "",
+      statusNote: p.statusNote ?? "",
       ...s,
       fpts: fpts.get(p.id) ?? 0,
     };

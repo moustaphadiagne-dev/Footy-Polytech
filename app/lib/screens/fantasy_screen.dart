@@ -61,7 +61,7 @@ class _FantasyScreenState extends State<FantasyScreen> {
                       else if (_tab == 0)
                         ..._myTeam(context, season, team, locked, nextLock)
                       else
-                        const _Ranking(),
+                        _Ranking(round: season.round),
                     ]),
                   ),
                 ]);
@@ -95,11 +95,27 @@ class _FantasyScreenState extends State<FantasyScreen> {
                 'Ils marquent des points selon leurs vrais matchs.',
                 style: body(14, color: C.onInkMuted)),
             const SizedBox(height: 14),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: C.bg, foregroundColor: C.ink),
-              onPressed: locked ? null : openBuilder,
-              child: Text(locked ? 'ÉQUIPES VERROUILLÉES JUSQU\'À LUNDI' : 'CRÉER MON ÉQUIPE'),
-            ),
+            if (season.round < fantasyOpensAfterRound) ...[
+              // Pas encore ouvert : les prix sortent après la première journée.
+              Opacity(
+                opacity: .35,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    disabledBackgroundColor: C.bg,
+                    disabledForegroundColor: C.ink,
+                  ),
+                  onPressed: null,
+                  child: const Text('CRÉER MON ÉQUIPE'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text('Disponible dès la deuxième journée', textAlign: TextAlign.center, style: body(13, color: C.onInkMuted, weight: FontWeight.w700)),
+            ] else
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: C.bg, foregroundColor: C.ink),
+                onPressed: locked ? null : openBuilder,
+                child: Text(locked ? 'ÉQUIPES VERROUILLÉES JUSQU\'À LUNDI' : 'CRÉER MON ÉQUIPE'),
+              ),
           ]),
         ),
         const SizedBox(height: 12),
@@ -140,6 +156,7 @@ class _FantasyScreenState extends State<FantasyScreen> {
                       child: Text('C', style: body(12, color: Colors.white, weight: FontWeight.w800)),
                     ),
                   ),
+                if (p.status.isNotEmpty) Positioned(left: -6, top: -4, child: StatusSign(p.status, size: 22)),
               ]),
               const SizedBox(height: 4),
               Container(
@@ -275,10 +292,12 @@ class _Scoring extends StatelessWidget {
 }
 
 class _Ranking extends StatelessWidget {
-  const _Ranking();
+  final int round;
+  const _Ranking({required this.round});
 
   @override
   Widget build(BuildContext context) {
+    if (round < fantasyRankingAfterRound) return const Empty('Le classement apparaîtra après la deuxième journée.');
     return StreamBuilder(
       stream: fantasyRankingRef.snapshots(),
       builder: (context, snap) {
@@ -524,8 +543,14 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(p.name, style: body(14, weight: FontWeight.w700)),
-                          Text('${promoLabel(p.promo)} · ${posLabel(p.pos)} · ${p.fpts} pts', style: body(12, color: C.muted)),
+                          Row(children: [
+                            Flexible(child: Text(p.name, style: body(14, weight: FontWeight.w700))),
+                            if (p.status.isNotEmpty) ...[const SizedBox(width: 6), StatusSign(p.status, size: 16)],
+                          ]),
+                          Text(
+                              '${promoLabel(p.promo)} · ${posLabel(p.pos)} · ${p.fpts} pts'
+                              '${p.status.isNotEmpty ? ' · ${playerStatusLabels[p.status]}${p.statusNote.isNotEmpty ? ' (${p.statusNote})' : ''}' : ''}',
+                              style: body(12, color: p.status == 'blesse' ? const Color(0xFFB3261E) : C.muted)),
                         ]),
                       ),
                       Text(fmtPrice(p.price), style: big(18)),

@@ -143,6 +143,9 @@ class Player {
   final int num;
   final double price;
   final bool active;
+  /// '' = disponible, 'indispo' = incertain ou indisponible (panneau jaune), 'blesse' = blessé (panneau rouge).
+  final String status;
+  final String statusNote;
   // Statistiques de la saison (calculées par le serveur).
   final int mj, b, pd, hdm, cj, cr, fpts;
 
@@ -154,6 +157,8 @@ class Player {
     required this.num,
     required this.price,
     this.active = true,
+    this.status = '',
+    this.statusNote = '',
     this.mj = 0,
     this.b = 0,
     this.pd = 0,
@@ -171,6 +176,8 @@ class Player {
         num: asInt(m['num']),
         price: asDouble(m['price']),
         active: m['active'] != false,
+        status: asStr(m['status']),
+        statusNote: asStr(m['statusNote'] ?? m['note']),
         mj: asInt(m['mj']),
         b: asInt(m['b']),
         pd: asInt(m['pd']),
@@ -279,6 +286,14 @@ class Standing {
   int get diff => bp - bc;
   String get diffLabel => diff > 0 ? '+$diff' : (diff < 0 ? '−${-diff}' : '0');
 }
+
+/// Journées à partir desquelles la fantasy et les effectifs s'ouvrent (journées validées).
+const fantasyOpensAfterRound = 1; // « Créer mon équipe » dès la 2e journée
+const fantasyRankingAfterRound = 2; // classement fantasy après la 2e journée
+const squadsAfterRound = 1; // effectifs visibles après la J1
+
+const playerStatuses = ['', 'indispo', 'blesse'];
+const playerStatusLabels = {'': 'Disponible', 'indispo': 'Incertain / indisponible', 'blesse': 'Blessé'};
 
 class SeasonStats {
   final List<Standing> standings;

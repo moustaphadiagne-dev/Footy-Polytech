@@ -4,6 +4,7 @@ import '../models.dart';
 import '../services/push.dart';
 import '../theme.dart';
 import 'classements_screen.dart';
+import 'feedback_screen.dart';
 import 'fantasy_screen.dart';
 import 'home_screen.dart';
 import 'votes_screen.dart';
@@ -18,10 +19,19 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
+  late final UsageTracker _usage = UsageTracker(context, () => widget.me);
+
   @override
   void initState() {
     super.initState();
     Push.init(widget.me);
+    _usage.start();
+  }
+
+  @override
+  void dispose() {
+    _usage.stop();
+    super.dispose();
   }
 
   @override

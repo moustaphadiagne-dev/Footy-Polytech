@@ -107,6 +107,8 @@ export interface PlayerDoc {
   num: number;
   price: number;
   active?: boolean;
+  status?: string;
+  statusNote?: string;
   updatedAt?: Timestamp;
 }
 

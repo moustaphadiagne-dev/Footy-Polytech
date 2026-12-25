@@ -83,6 +83,8 @@ class _MaPromoScreenState extends State<MaPromoScreen> {
                   const SizedBox(height: 6),
                   if (season == null)
                     const Loading()
+                  else if (season.round < squadsAfterRound)
+                    const Empty('Effectif disponible après la J1.')
                   else if (squad.isEmpty)
                     const Empty('L\'effectif de cette promo n\'a pas encore été ajouté.')
                   else
@@ -111,7 +113,11 @@ class _MaPromoScreenState extends State<MaPromoScreen> {
                                 SizedBox(width: 34, child: Text('${p.num}', style: big(18))),
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: body(14, weight: FontWeight.w700)),
+                                    Row(children: [
+                                      Flexible(
+                                          child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: body(14, weight: FontWeight.w700))),
+                                      if (p.status.isNotEmpty) ...[const SizedBox(width: 5), StatusSign(p.status, size: 15)],
+                                    ]),
                                     Text(posLabel(p.pos), style: body(11, color: C.muted)),
                                   ]),
                                 ),

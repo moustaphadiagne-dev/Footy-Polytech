@@ -22,6 +22,8 @@ class _EffectifsScreenState extends State<EffectifsScreen> {
     final numCtl = TextEditingController(text: p == null ? '' : '${p.num}');
     final price = TextEditingController(text: p == null ? '' : fmtPrice(p.price));
     var pos = p?.pos ?? 'ATT';
+    var status = p?.status ?? '';
+    final note = TextEditingController(text: p?.statusNote ?? '');
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -60,6 +62,27 @@ class _EffectifsScreenState extends State<EffectifsScreen> {
                 ),
               ),
             ]),
+            const SizedBox(height: 12),
+            Text('DISPONIBILITÉ', style: body(12, weight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final st in playerStatuses)
+                ChoiceChip(
+                  avatar: st.isEmpty ? null : StatusSign(st, size: 18),
+                  label: Text(playerStatusLabels[st]!),
+                  selected: status == st,
+                  onSelected: (_) => set(() => status = st),
+                  showCheckmark: false,
+                ),
+            ]),
+            if (status.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: note,
+                maxLength: 60,
+                decoration: const InputDecoration(labelText: 'Précision (facultatif)', hintText: 'ex. cheville, retour prévu J4', counterText: ''),
+              ),
+            ],
             const SizedBox(height: 8),
             Text('Prix conseillés : 4 à 10. Les meilleurs joueurs coûtent plus cher (budget d\'une équipe : 40).',
                 style: body(12, color: C.muted)),
@@ -81,6 +104,8 @@ class _EffectifsScreenState extends State<EffectifsScreen> {
                     num: n,
                     price: pr,
                     byName: widget.me.name,
+                    status: status,
+                    statusNote: note.text,
                   ),
                 );
                 if (ok && c.mounted) Navigator.pop(c, true);
@@ -163,8 +188,14 @@ class _EffectifsScreenState extends State<EffectifsScreen> {
                                 SizedBox(width: 32, child: Text('${p.num}', style: big(18))),
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    Text(p.name, style: body(14, weight: FontWeight.w700)),
-                                    Text('${posLabel(p.pos)} · prix fantasy ${fmtPrice(p.price)}', style: body(12, color: C.muted)),
+                                    Row(children: [
+                                      Flexible(child: Text(p.name, style: body(14, weight: FontWeight.w700))),
+                                      if (p.status.isNotEmpty) ...[const SizedBox(width: 6), StatusSign(p.status, size: 16)],
+                                    ]),
+                                    Text(
+                                        '${posLabel(p.pos)} · prix fantasy ${fmtPrice(p.price)}'
+                                        '${p.status.isNotEmpty ? ' · ${playerStatusLabels[p.status]}${p.statusNote.isNotEmpty ? ' (${p.statusNote})' : ''}' : ''}',
+                                        style: body(12, color: C.muted)),
                                   ]),
                                 ),
                                 IconButton(tooltip: 'Modifier ${p.name}', icon: const Icon(Icons.edit_outlined), onPressed: () => _edit(p)),

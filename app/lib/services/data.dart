@@ -132,6 +132,8 @@ class Data {
     required int num,
     required double price,
     required String byName,
+    String status = '',
+    String statusNote = '',
   }) async {
     final data = {
       'name': name.trim(),
@@ -139,6 +141,8 @@ class Data {
       'pos': pos,
       'num': num,
       'price': price,
+      'status': status,
+      'statusNote': status.isEmpty ? '' : statusNote.trim(),
       'active': true,
       'updatedAt': FieldValue.serverTimestamp(),
     };
@@ -246,6 +250,33 @@ class Data {
   }
 
   // ---------- Historique ----------
+
+  // ---------- Avis des utilisateurs (un avis par personne, modifiable) ----------
+  static Future<void> sendFeedback({
+    required int rating,
+    required String likes,
+    required String wants,
+    required UserProfile me,
+    required int minutes,
+    required String platform,
+  }) =>
+      fs.collection('feedback').doc(uid).set({
+        'rating': rating,
+        'likes': likes.trim(),
+        'wants': wants.trim(),
+        'name': me.name,
+        'promo': me.promo,
+        'minutes': minutes,
+        'platform': platform,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  static Stream<List<Map<String, dynamic>>> feedbacks() => fs
+      .collection('feedback')
+      .orderBy('updatedAt', descending: true)
+      .limit(300)
+      .snapshots()
+      .map((q) => q.docs.map((d) => d.data()).toList());
 
   static Future<void> log(String byName, String text) => fs.collection('logs').add({
         'at': FieldValue.serverTimestamp(),

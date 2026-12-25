@@ -6,6 +6,7 @@ import '../services/data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'effectifs_screen.dart';
+import 'feedback_screen.dart';
 import 'programmer_screen.dart';
 import 'responsables_screen.dart';
 import 'saisie_screen.dart';
@@ -134,6 +135,13 @@ class AdminScreen extends StatelessWidget {
                       title: 'Gérer les responsables',
                       text: 'Réservé à l\'administrateur',
                       onTap: () => _open(context, ResponsablesScreen(me: me)),
+                    ),
+                    const SizedBox(height: 8),
+                    _Action(
+                      icon: Icons.rate_review_outlined,
+                      title: 'Avis des utilisateurs',
+                      text: 'Notes et suggestions reçues dans l\'app',
+                      onTap: () => _open(context, const FeedbackListScreen()),
                     ),
                   ],
                   const SizedBox(height: 8),

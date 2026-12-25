@@ -19,6 +19,7 @@ dependencies:
   firebase_messaging:
   google_fonts:
   intl:
+  shared_preferences:
 
 dev_dependencies:
   flutter_lints:

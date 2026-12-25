@@ -7,6 +7,7 @@ import '../services/data.dart';
 import '../services/push.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'feedback_screen.dart';
 import 'intro_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -39,6 +40,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final user = FirebaseAuth.instance.currentUser;
       await Push.unsubscribeAll();
       await Data.fantasy(Data.uid).delete();
+      await fs.collection('feedback').doc(Data.uid).delete();
       await userRef(Data.uid).delete();
       await user?.delete();
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
@@ -112,6 +114,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
               const SizedBox(height: 18),
+              FilledButton(
+                onPressed: () => FeedbackSheet.show(context, widget.me),
+                child: const Text('DONNER MON AVIS'),
+              ),
+              const SizedBox(height: 10),
               OutlinedButton(
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const IntroScreen(slidesOnly: true))),
                 child: const Text('Découvrir Footy Polytech'),
