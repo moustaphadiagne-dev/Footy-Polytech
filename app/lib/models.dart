@@ -227,6 +227,7 @@ class Game {
   final String refereeUid, refereeName;
   final DateTime? voteOpen, voteClose;
   final Map<String, int> tally;
+  final Map<String, int> picks; // pronostics « qui va l'emporter » : home / draw / away
   final String hdm; // id de l'homme du match une fois le vote clos
   final Map<String, dynamic> names; // id → nom, pour afficher sans relire les joueurs
 
@@ -246,6 +247,7 @@ class Game {
         voteOpen = asDate(d.data()?['voteOpen']),
         voteClose = asDate(d.data()?['voteClose']),
         tally = asMap(d.data()?['tally']).map((k, v) => MapEntry(k, asInt(v))),
+        picks = asMap(d.data()?['picks']).map((k, v) => MapEntry(k, asInt(v))),
         hdm = asStr(d.data()?['hdm']),
         names = asMap(d.data()?['names']);
 
@@ -324,4 +326,19 @@ class SeasonStats {
 
 DocumentReference<Map<String, dynamic>> get seasonRef => fs.collection('stats').doc('season');
 DocumentReference<Map<String, dynamic>> get fantasyRankingRef => fs.collection('stats').doc('fantasy');
+DocumentReference<Map<String, dynamic>> get appConfigRef => fs.collection('config').doc('app');
+
+/// Un commentaire sous un match.
+class Comment {
+  final String id, uid, name, promo, text;
+  final DateTime? at;
+  Comment(DocumentSnapshot<Map<String, dynamic>> d)
+      : id = d.id,
+        uid = asStr(d.data()?['uid']),
+        name = asStr(d.data()?['name']),
+        promo = asStr(d.data()?['promo']),
+        text = asStr(d.data()?['text']),
+        at = asDate(d.data()?['at']);
+}
+
 DocumentReference<Map<String, dynamic>> get fantasyConfigRef => fs.collection('config').doc('fantasy');

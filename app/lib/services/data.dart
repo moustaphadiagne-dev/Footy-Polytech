@@ -251,6 +251,42 @@ class Data {
 
   // ---------- Historique ----------
 
+  // ---------- Pronostic « qui va l'emporter » (un par personne, avant le coup d'envoi) ----------
+  static Stream<String?> myPick(String mid) =>
+      matches.doc(mid).collection('picks').doc(uid).snapshots().map((d) => d.exists ? asStr(d.data()?['p']) : null);
+
+  static Future<void> pickWinner(String mid, String side) async {
+    final b = fs.batch();
+    b.set(matches.doc(mid).collection('picks').doc(uid), {'p': side, 'at': FieldValue.serverTimestamp()});
+    b.update(matches.doc(mid), {'picks.$side': FieldValue.increment(1)});
+    await b.commit();
+  }
+
+  // ---------- Commentaires d'un match ----------
+  static Stream<List<Comment>> comments(String mid, {int limit = 50}) => matches
+      .doc(mid)
+      .collection('comments')
+      .orderBy('at', descending: true)
+      .limit(limit)
+      .snapshots()
+      .map((q) => q.docs.map(Comment.new).toList());
+
+  static Future<void> addComment(String mid, String text, UserProfile me) => matches.doc(mid).collection('comments').add({
+        'uid': uid,
+        'name': me.name,
+        'promo': me.promo,
+        'text': text.trim(),
+        'at': FieldValue.serverTimestamp(),
+      });
+
+  static Future<void> deleteComment(String mid, String id) => matches.doc(mid).collection('comments').doc(id).delete();
+
+  // ---------- Mode maintenance (administrateur) ----------
+  static Future<void> setMaintenance(bool on, String message, String byName) async {
+    await appConfigRef.set({'maintenance': on, 'message': message.trim(), 'updatedAt': FieldValue.serverTimestamp()});
+    await log(byName, on ? 'a activé le mode maintenance' : 'a désactivé le mode maintenance');
+  }
+
   // ---------- Avis des utilisateurs (un avis par personne, modifiable) ----------
   static Future<void> sendFeedback({
     required int rating,

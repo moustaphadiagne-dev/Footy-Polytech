@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'admin_screen.dart';
 import 'ma_promo_screen.dart';
+import 'match_poll.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -68,8 +69,13 @@ class HomeScreen extends StatelessWidget {
                   const SectionTitle('Prochain match'),
                   if (upcoming.isEmpty)
                     const Panel(child: Text('Aucun match programmé pour le moment.'))
-                  else
+                  else ...[
                     _nextMatch(upcoming.first),
+                    const SizedBox(height: 10),
+                    MatchPoll(match: upcoming.first),
+                    const SizedBox(height: 10),
+                    CommentsPreview(match: upcoming.first, me: me),
+                  ],
                   const SectionTitle('Derniers résultats'),
                   if (results.isEmpty) const Panel(child: Text('Pas encore de résultat cette saison.')),
                   for (final m in results) ...[

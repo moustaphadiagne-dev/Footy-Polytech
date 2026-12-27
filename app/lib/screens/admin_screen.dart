@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'effectifs_screen.dart';
 import 'feedback_screen.dart';
+import 'match_poll.dart';
 import 'programmer_screen.dart';
 import 'responsables_screen.dart';
 import 'saisie_screen.dart';
@@ -142,6 +143,13 @@ class AdminScreen extends StatelessWidget {
                       title: 'Avis des utilisateurs',
                       text: 'Notes et suggestions reçues dans l\'app',
                       onTap: () => _open(context, const FeedbackListScreen()),
+                    ),
+                    const SizedBox(height: 8),
+                    _Action(
+                      icon: Icons.construction_rounded,
+                      title: 'Mode maintenance',
+                      text: 'Rendre l\'app indisponible pendant une grosse mise à jour',
+                      onTap: () => MaintenanceSheet.show(context, me),
                     ),
                   ],
                   const SizedBox(height: 8),

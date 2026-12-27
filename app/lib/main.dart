@@ -11,6 +11,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'firebase_options.dart';
 import 'models.dart';
 import 'screens/intro_screen.dart';
+import 'screens/match_poll.dart';
 import 'screens/shell.dart';
 import 'services/push.dart';
 import 'theme.dart';
@@ -143,7 +144,8 @@ class AuthGate extends StatelessWidget {
             if (snap.hasError) return ErrorScreen(snap.error!, inline: true);
             if (!snap.hasData) return const Splash();
             if (!snap.data!.exists) return CompleteProfileScreen(email: user.email ?? '');
-            return Shell(me: UserProfile(snap.data!));
+            final me = UserProfile(snap.data!);
+            return MaintenanceGate(me: me, child: Shell(me: me));
           },
         );
       },
