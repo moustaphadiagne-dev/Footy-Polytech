@@ -292,7 +292,7 @@ class Standing {
 /// Journées à partir desquelles la fantasy et les effectifs s'ouvrent (journées validées).
 const fantasyOpensAfterRound = 1; // « Créer mon équipe » dès la 2e journée
 const fantasyRankingAfterRound = 2; // classement fantasy après la 2e journée
-const squadsAfterRound = 1; // effectifs visibles après la J1
+const squadsAfterRound = 0; // effectifs visibles 
 
 const playerStatuses = ['', 'indispo', 'blesse'];
 const playerStatusLabels = {'': 'Disponible', 'indispo': 'Incertain / indisponible', 'blesse': 'Blessé'};
