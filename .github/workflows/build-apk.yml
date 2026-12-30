@@ -1,6 +1,8 @@
 # Fabrique l'application Android (fichier APK) sur les serveurs de GitHub.
-# Lancement : onglet Actions > « Construire l'APK » > Run workflow. Environ 10 minutes.
+# Lancement : onglet Actions > « Construire l'APK » > Run workflow. Environ 10 à 15 minutes.
 # Le fichier apparaît ensuite dans l'onglet « Releases » du dépôt.
+# Avec Shorebird activé (secret SHOREBIRD_TOKEN + fichier app/shorebird.yaml), cette version pourra
+# ensuite recevoir des correctifs sans retéléchargement (robot « Envoyer un correctif »).
 name: Construire l'APK
 
 on:
@@ -29,6 +31,10 @@ jobs:
             lib/screens/classements_screen.dart \
             lib/screens/effectifs_screen.dart \
             lib/screens/fantasy_screen.dart \
+            lib/screens/feedback_screen.dart \
+            lib/screens/match_poll.dart \
+            lib/screens/polls.dart \
+            lib/screens/update_notice.dart \
             lib/screens/home_screen.dart \
             lib/screens/intro_screen.dart \
             lib/screens/ma_promo_screen.dart \
@@ -40,6 +46,7 @@ jobs:
             lib/screens/votes_screen.dart \
             lib/services/data.dart \
             lib/services/push.dart \
+            lib/build_info.dart \
             lib/theme.dart \
             lib/widgets.dart \
             tool/gen_firebase_options.js \
@@ -64,7 +71,21 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.38.x
           cache: true
+
+      # Numéro de version = numéro du run : il augmente à chaque construction.
+      - name: Numéro de version
+        working-directory: app
+        run: |
+          N=${{ github.run_number }}
+          echo "N=$N" >> $GITHUB_ENV
+          sed -i "s/^version:.*/version: 1.0.$N+$N/" pubspec.yaml
+          printf '// Écrit par le robot : ne pas modifier.\nconst appBuild = %s;\n' "$N" > lib/build_info.dart
+          if [ -f shorebird.yaml ] && ! grep -q "shorebird.yaml" pubspec.yaml; then
+            sed -i 's#^    - assets/logos/#    - assets/logos/\n    - shorebird.yaml#' pubspec.yaml
+          fi
+          grep "^version" pubspec.yaml
 
       - name: Créer les dossiers Android
         working-directory: app
@@ -103,15 +124,41 @@ jobs:
         working-directory: app
         run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
 
+      - name: Installer Shorebird
+        if: ${{ hashFiles('app/shorebird.yaml') != '' }}
+        uses: shorebirdtech/setup-shorebird@v1
+        with:
+          cache: true
+
       - name: Compiler l'APK
         working-directory: app
-        run: flutter build apk --release
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: |
+          if [ -f shorebird.yaml ] && [ -n "$SHOREBIRD_TOKEN" ]; then
+            echo "Version Shorebird : elle pourra recevoir des correctifs."
+            shorebird release android --artifact apk
+          else
+            echo "::warning::Shorebird n'est pas activé : version classique, sans correctifs."
+            flutter build apk --release
+          fi
+          APK=$(find build -name "app-release.apk" | head -1)
+          if [ -z "$APK" ]; then echo "::error::APK introuvable"; exit 1; fi
+          cp "$APK" ../footy-polytech.apk
 
       - name: Publier dans Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/app/outputs/flutter-apk/app-release.apk footy-polytech.apk
           gh release create "v${{ github.run_number }}" footy-polytech.apk \
             --title "Footy Polytech version ${{ github.run_number }}" \
             --notes "Télécharge footy-polytech.apk sur ton téléphone Android pour l'installer."
+
+      # Prévient les téléphones Android qu'une nouvelle version existe (avec le lien Drive réglé dans l'app).
+      - name: Annoncer la nouvelle version
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          npm ci --prefix scripts --no-audit --no-fund
+          node scripts/annoncer-version.js ${{ github.run_number }}
+
