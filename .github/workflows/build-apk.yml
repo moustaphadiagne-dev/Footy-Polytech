@@ -68,10 +68,10 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Dernière version stable de Flutter : les modules Firebase récents en ont besoin.
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.38.x
           cache: true
 
       # Numéro de version = numéro du run : il augmente à chaque construction.
@@ -137,11 +137,15 @@ jobs:
         run: |
           if [ -f shorebird.yaml ] && [ -n "$SHOREBIRD_TOKEN" ]; then
             echo "Version Shorebird : elle pourra recevoir des correctifs."
-            # Même Flutter que celui qui a créé le dossier Android (3.38), sinon Gradle ne correspond pas.
+            # Shorebird doit compiler avec le même Flutter que celui qui a créé le dossier Android.
+            FV=$(flutter --version --machine | python3 -c "import sys,json;print(json.load(sys.stdin)['frameworkVersion'])")
+            MM=$(echo "$FV" | cut -d. -f1,2)
             shorebird flutter versions list > sb_versions.txt 2>&1 || true
-            V=$(grep -oE '3\.38\.[0-9]+' sb_versions.txt | sort -V | tail -1)
-            if [ -z "$V" ]; then cat sb_versions.txt; echo "::error::Aucune version Flutter 3.38 proposée par Shorebird."; exit 1; fi
-            echo "Flutter utilisé par Shorebird : $V"
+            if grep -qE "(^|[^0-9.])$FV([^0-9.]|$)" sb_versions.txt; then V=$FV; else
+              V=$(grep -oE "${MM//./\\.}\.[0-9]+" sb_versions.txt | sort -V | tail -1); fi
+            if [ -z "$V" ]; then cat sb_versions.txt; echo "::error::Shorebird ne propose pas encore Flutter $MM. Réessaie dans quelques jours."; exit 1; fi
+            echo "Flutter du projet : $FV · Flutter utilisé par Shorebird : $V"
+            echo "SBV=$V" >> $GITHUB_ENV
             shorebird release android --artifact apk --flutter-version=$V
           else
             echo "::warning::Shorebird n'est pas activé : version classique, sans correctifs."
@@ -157,7 +161,7 @@ jobs:
         run: |
           gh release create "v${{ github.run_number }}" footy-polytech.apk \
             --title "Footy Polytech version ${{ github.run_number }}" \
-            --notes "Télécharge footy-polytech.apk sur ton téléphone Android pour l'installer."
+            --notes "Télécharge footy-polytech.apk sur ton téléphone Android pour l'installer. (flutter=${SBV:-standard})"
 
       # Prévient les téléphones Android qu'une nouvelle version existe (avec le lien Drive réglé dans l'app).
       - name: Annoncer la nouvelle version
