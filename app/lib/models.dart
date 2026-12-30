@@ -292,7 +292,7 @@ class Standing {
 /// Journées à partir desquelles la fantasy et les effectifs s'ouvrent (journées validées).
 const fantasyOpensAfterRound = 1; // « Créer mon équipe » dès la 2e journée
 const fantasyRankingAfterRound = 2; // classement fantasy après la 2e journée
-const squadsAfterRound = 0; // effectifs visibles 
+const squadsAfterRound = 0; // effectifs visibles tout de suite (mettre 1 pour attendre la J1)
 
 const playerStatuses = ['', 'indispo', 'blesse'];
 const playerStatusLabels = {'': 'Disponible', 'indispo': 'Incertain / indisponible', 'blesse': 'Blessé'};
@@ -327,6 +327,24 @@ class SeasonStats {
 DocumentReference<Map<String, dynamic>> get seasonRef => fs.collection('stats').doc('season');
 DocumentReference<Map<String, dynamic>> get fantasyRankingRef => fs.collection('stats').doc('fantasy');
 DocumentReference<Map<String, dynamic>> get appConfigRef => fs.collection('config').doc('app');
+
+/// Un sondage lancé par les administrateurs.
+class Poll {
+  final String id, question;
+  final List<String> options;
+  final Map<String, int> counts;
+  final bool active;
+  final DateTime? createdAt;
+  Poll(DocumentSnapshot<Map<String, dynamic>> d)
+      : id = d.id,
+        question = asStr(d.data()?['question']),
+        options = asList(d.data()?['options']).map((e) => asStr(e)).toList(),
+        counts = asMap(d.data()?['counts']).map((k, v) => MapEntry(k, asInt(v))),
+        active = d.data()?['active'] == true,
+        createdAt = asDate(d.data()?['createdAt']);
+  int countOf(int i) => counts['$i'] ?? 0;
+  int get total => counts.values.fold(0, (a, b) => a + b);
+}
 
 /// Un commentaire sous un match.
 class Comment {

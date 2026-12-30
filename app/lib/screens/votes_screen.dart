@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -84,7 +85,19 @@ class _Ballot extends StatefulWidget {
   final bool open;
   final Future<bool> Function() hasVoted;
   final Future<void> Function(String pid) vote;
-  const _Ballot({required this.candidates, required this.dark, required this.open, required this.hasVoted, required this.vote});
+  /// Vote du joueur de la semaine : adresse @ept.sn vérifiée obligatoire.
+  final bool requireEpt;
+  /// Vote de l'homme du match : le compte doit exister avant ce jour-là.
+  final DateTime? matchDay;
+  const _Ballot({
+    required this.candidates,
+    required this.dark,
+    required this.open,
+    required this.hasVoted,
+    required this.vote,
+    this.requireEpt = false,
+    this.matchDay,
+  });
 
   @override
   State<_Ballot> createState() => _BallotState();
@@ -113,7 +126,13 @@ class _BallotState extends State<_Ballot> {
         _row(c, total, fg),
         const SizedBox(height: 8),
       ],
-      if (widget.open)
+      if (widget.open && !_voted && widget.requireEpt && !Data.isEptVerified)
+        EptGate(onVerified: () => setState(() {}))
+      else if (widget.open && !_voted && widget.matchDay != null && Data.accountCreated != null && !Data.accountCreated!.isBefore(widget.matchDay!))
+        Text('Ton compte a été créé aujourd\'hui : tu pourras voter dès le prochain match. '
+            'C\'est ce qui évite les faux comptes créés le soir même.',
+            style: body(13, color: widget.dark ? C.onInkMuted : C.muted))
+      else if (widget.open)
         SizedBox(
           height: 48,
           child: FilledButton(
@@ -243,6 +262,7 @@ class _MotmCard extends StatelessWidget {
             open: m.votesOpen,
             hasVoted: () => Data.hasVotedMatch(m.id),
             vote: (pid) => Data.voteMatch(m.id, pid),
+            matchDay: DateTime.utc(m.kickoff.year, m.kickoff.month, m.kickoff.day),
           ),
       ]),
     );
@@ -299,6 +319,7 @@ class _WeekCard extends StatelessWidget {
         open: open,
         hasVoted: () => Data.hasVotedWeek(wid),
         vote: (pid) => Data.voteWeek(wid, pid),
+        requireEpt: true,
       );
     }
     return Panel(
@@ -314,6 +335,122 @@ class _WeekCard extends StatelessWidget {
           const SizedBox(height: 10),
         ],
         content,
+      ]),
+    );
+  }
+}
+
+
+/// Encadré « adresse EPT » : vérifier son adresse @ept.sn, ou la lier à son compte.
+class EptGate extends StatefulWidget {
+  const EptGate({super.key, required this.onVerified});
+  final VoidCallback onVerified;
+
+  @override
+  State<EptGate> createState() => _EptGateState();
+}
+
+class _EptGateState extends State<EptGate> {
+  final _email = TextEditingController();
+  bool _busy = false;
+  bool _sent = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  bool get _hasEpt => Data.authEmail.endsWith('@ept.sn');
+
+  Future<void> _send() async {
+    setState(() => _busy = true);
+    try {
+      if (_hasEpt) {
+        await Data.sendEptVerification();
+      } else {
+        final e = _email.text.trim().toLowerCase();
+        if (!e.endsWith('@ept.sn') || e.length < 9) {
+          toast(context, 'Écris une adresse qui se termine par @ept.sn.');
+          return;
+        }
+        await Data.changeToEptEmail(e);
+      }
+      if (mounted) setState(() => _sent = true);
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      toast(context, switch (e.code) {
+        'requires-recent-login' => 'Par sécurité, déconnecte-toi puis reconnecte-toi, et recommence.',
+        'email-already-in-use' => 'Cette adresse EPT est déjà utilisée par un autre compte.',
+        'invalid-email' => 'Adresse e-mail invalide.',
+        'too-many-requests' => 'Trop de demandes. Réessaie dans quelques minutes.',
+        _ => 'Envoi impossible. Réessaie.',
+      });
+    } catch (e) {
+      if (mounted) toast(context, friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _check() async {
+    setState(() => _busy = true);
+    try {
+      final ok = await Data.refreshVerification();
+      if (!mounted) return;
+      if (ok) {
+        toast(context, 'Adresse EPT vérifiée : tu peux voter !');
+        widget.onVerified();
+      } else {
+        toast(context, 'Pas encore vérifiée. Ouvre le lien reçu par mail, puis réessaie.');
+      }
+    } catch (_) {
+      if (mounted) toast(context, 'Reconnecte-toi avec ton adresse EPT et ton mot de passe habituel.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.line)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Icon(Icons.verified_user_outlined, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text('Vote réservé aux adresses @ept.sn', style: body(14, weight: FontWeight.w800))),
+        ]),
+        const SizedBox(height: 6),
+        Text(
+          _sent
+              ? (_hasEpt
+                  ? 'Lien envoyé sur ${Data.authEmail}. Ouvre-le, puis touche « J\'ai cliqué sur le lien ».'
+                  : 'Lien envoyé sur ton adresse EPT. Ouvre-le : elle deviendra l\'adresse de ton compte. '
+                      'Reconnecte-toi ensuite avec cette adresse et ton mot de passe habituel.')
+              : (_hasEpt
+                  ? 'Pour éviter la triche, vérifie une seule fois ton adresse EPT.'
+                  : 'Pour éviter la triche, ce vote demande ton adresse EPT. Une seule vérification suffit, '
+                      'ton compte et tes points restent les mêmes.'),
+          style: body(13, color: C.muted),
+        ),
+        if (!_hasEpt && !_sent) ...[
+          const SizedBox(height: 10),
+          TextField(
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            decoration: const InputDecoration(labelText: 'Ton adresse EPT', hintText: 'prenom.nom@ept.sn'),
+          ),
+        ],
+        const SizedBox(height: 10),
+        FilledButton(
+          onPressed: _busy ? null : _send,
+          child: Text(_sent ? 'RENVOYER LE LIEN' : 'RECEVOIR LE LIEN DE VÉRIFICATION'),
+        ),
+        if (_sent || _hasEpt)
+          TextButton(onPressed: _busy ? null : _check, child: const Text('J\'ai cliqué sur le lien')),
       ]),
     );
   }

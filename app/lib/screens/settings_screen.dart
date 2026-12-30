@@ -8,6 +8,7 @@ import '../services/push.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'feedback_screen.dart';
+import 'polls.dart';
 import 'intro_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -117,6 +118,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               FilledButton(
                 onPressed: () => FeedbackSheet.show(context, widget.me),
                 child: const Text('DONNER MON AVIS'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: () => openCurrentPoll(context),
+                child: const Text('PARTICIPER AU SONDAGE EN COURS'),
               ),
               const SizedBox(height: 10),
               OutlinedButton(

@@ -7,6 +7,37 @@ import '../models.dart';
 class Data {
   static String get uid => FirebaseAuth.instance.currentUser?.uid ?? '';
 
+  // ---------- Adresse EPT (obligatoire pour voter pour le joueur de la semaine) ----------
+  static bool get isEptVerified {
+    final u = FirebaseAuth.instance.currentUser;
+    return u != null && u.emailVerified && (u.email ?? '').toLowerCase().endsWith('@ept.sn');
+  }
+
+  static String get authEmail => (FirebaseAuth.instance.currentUser?.email ?? '').toLowerCase();
+  static DateTime? get accountCreated => FirebaseAuth.instance.currentUser?.metadata.creationTime?.toUtc();
+
+  static Future<void> sendEptVerification() => FirebaseAuth.instance.currentUser!.sendEmailVerification();
+
+  /// Envoie un lien sur l'adresse EPT : une fois cliqué, elle devient l'adresse du compte.
+  static Future<void> changeToEptEmail(String email) =>
+      FirebaseAuth.instance.currentUser!.verifyBeforeUpdateEmail(email.trim().toLowerCase());
+
+  static Future<bool> refreshVerification() async {
+    final u = FirebaseAuth.instance.currentUser;
+    if (u == null) return false;
+    await u.reload();
+    await FirebaseAuth.instance.currentUser?.getIdToken(true);
+    return isEptVerified;
+  }
+
+  /// Après un changement d'adresse, met le profil à jour.
+  static Future<void> syncEmail() async {
+    final e = authEmail;
+    if (e.isEmpty || uid.isEmpty) return;
+    final d = await userRef(uid).get();
+    if (d.exists && asStr(d.data()?['email']) != e) await userRef(uid).update({'email': e});
+  }
+
   // ---------- Profil ----------
 
   static Future<void> createProfile({required String name, required String email, required String promo}) {
@@ -281,9 +312,65 @@ class Data {
 
   static Future<void> deleteComment(String mid, String id) => matches.doc(mid).collection('comments').doc(id).delete();
 
+  // ---------- Sondages des administrateurs ----------
+  static CollectionReference<Map<String, dynamic>> get _polls => fs.collection('polls');
+
+  static Stream<List<Poll>> polls() => _polls
+      .orderBy('createdAt', descending: true)
+      .limit(30)
+      .snapshots()
+      .map((q) => q.docs.map(Poll.new).toList());
+
+  /// Le sondage en cours le plus récent auquel la personne n'a pas encore répondu.
+  static Future<Poll?> pollToAnswer() async {
+    final q = await _polls.where('active', isEqualTo: true).limit(5).get();
+    final list = q.docs.map(Poll.new).toList()
+      ..sort((a, b) => (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000)));
+    for (final p in list) {
+      final v = await _polls.doc(p.id).collection('votes').doc(uid).get();
+      if (!v.exists) return p;
+    }
+    return null;
+  }
+
+  static Future<void> answerPoll(String id, int option) async {
+    final b = fs.batch();
+    b.set(_polls.doc(id).collection('votes').doc(uid), {'o': option, 'at': FieldValue.serverTimestamp()});
+    b.update(_polls.doc(id), {'counts.$option': FieldValue.increment(1)});
+    await b.commit();
+  }
+
+  static Future<void> createPoll(String question, List<String> options, String byName) async {
+    await _polls.add({
+      'question': question,
+      'options': options,
+      'counts': <String, int>{},
+      'active': true,
+      'createdAt': FieldValue.serverTimestamp(),
+      'createdBy': byName,
+    });
+    await log(byName, 'a lancé le sondage « $question »');
+  }
+
+  static Future<void> setPollActive(String id, bool active, String byName) async {
+    await _polls.doc(id).update({'active': active});
+    await log(byName, active ? 'a rouvert un sondage' : 'a fermé un sondage');
+  }
+
+  static Future<void> deletePoll(String id, String byName) async {
+    await _polls.doc(id).delete();
+    await log(byName, 'a supprimé un sondage');
+  }
+
   // ---------- Mode maintenance (administrateur) ----------
-  static Future<void> setMaintenance(bool on, String message, String byName) async {
-    await appConfigRef.set({'maintenance': on, 'message': message.trim(), 'updatedAt': FieldValue.serverTimestamp()});
+  static Future<void> setMaintenance(bool on, String message, String byName, {String apkUrl = '', String updateNote = ''}) async {
+    await appConfigRef.set({
+      'maintenance': on,
+      'message': message.trim(),
+      'apkUrl': apkUrl.trim(),
+      'updateNote': updateNote.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
     await log(byName, on ? 'a activé le mode maintenance' : 'a désactivé le mode maintenance');
   }
 

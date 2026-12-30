@@ -13,7 +13,7 @@ class _Slide {
 
 const _slides = [
   _Slide('FP', 'BIENVENUE', 'Les interclasses dans ta poche',
-      'Footy Polytech suit tout le championnat des promos de l\'ÉPT : matchs, résultats, buteurs et classements.'),
+      'Footy Polytech suit tout le championnat des promos de l\'EPT : matchs, résultats, buteurs et classements.'),
   _Slide('1er', 'CLASSEMENTS', 'Qui domine le campus ?',
       'Le classement des promos, les meilleurs buteurs, la meilleure attaque et la meilleure défense, après chaque match.'),
   _Slide('★', 'VOTES', 'C\'est toi qui élis les héros',
@@ -168,6 +168,9 @@ class _AuthFormState extends State<_AuthForm> {
       if (_signup) {
         await FirebaseAuth.instance.createUserWithEmailAndPassword(email: email, password: password);
         await Data.createProfile(name: name, email: email, promo: promo);
+        if (email.toLowerCase().endsWith('@ept.sn')) {
+          await FirebaseAuth.instance.currentUser?.sendEmailVerification().catchError((_) {});
+        }
       } else {
         await FirebaseAuth.instance.signInWithEmailAndPassword(email: email, password: password);
       }
@@ -220,7 +223,11 @@ class _AuthFormState extends State<_AuthForm> {
             controller: _email,
             keyboardType: TextInputType.emailAddress,
             autocorrect: false,
-            decoration: const InputDecoration(labelText: 'Adresse e-mail'),
+            decoration: InputDecoration(
+              labelText: 'Adresse e-mail',
+              helperText: _signup ? 'Avec ton adresse @ept.sn, tu pourras voter pour le joueur de la semaine.' : null,
+              helperMaxLines: 2,
+            ),
           ),
           const SizedBox(height: 12),
           TextField(

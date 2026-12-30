@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../services/data.dart';
 import '../services/push.dart';
 import '../theme.dart';
 import 'classements_screen.dart';
 import 'feedback_screen.dart';
+import 'polls.dart';
+import 'update_notice.dart';
 import 'fantasy_screen.dart';
 import 'home_screen.dart';
 import 'votes_screen.dart';
@@ -26,6 +29,13 @@ class _ShellState extends State<Shell> {
     super.initState();
     Push.init(widget.me);
     _usage.start();
+    Data.syncEmail().catchError((_) {});
+    // Sondage en cours : proposé quelques secondes après l'ouverture.
+    Future.delayed(const Duration(seconds: 2), () async {
+      if (mounted) await maybeShowUpdate(context);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (mounted) await maybeShowPoll(context);
+    });
   }
 
   @override

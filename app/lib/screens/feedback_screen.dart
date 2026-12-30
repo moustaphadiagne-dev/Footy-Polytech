@@ -8,6 +8,7 @@ import '../models.dart';
 import '../services/data.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'polls.dart';
 
 /// Compte le temps passé dans l'app (au premier plan) et propose de donner son avis
 /// après 30 minutes d'utilisation. « Plus tard » repousse d'une heure, 3 demandes au plus.
@@ -165,7 +166,8 @@ class _FeedbackSheetState extends State<FeedbackSheet> {
 
 /// Espace administrateur : tous les avis reçus.
 class FeedbackListScreen extends StatelessWidget {
-  const FeedbackListScreen({super.key});
+  const FeedbackListScreen({super.key, required this.me});
+  final UserProfile me;
 
   @override
   Widget build(BuildContext context) {
@@ -181,6 +183,10 @@ class FeedbackListScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  PollsAdminSection(me: me),
+                  const SizedBox(height: 18),
+                  Text('AVIS', style: big(22)),
+                  const SizedBox(height: 8),
                   if (!snap.hasData) const Loading(),
                   if (snap.hasData && list.isEmpty) const Empty('Aucun avis pour l\'instant. La demande s\'affiche après 30 minutes d\'utilisation.'),
                   if (list.isNotEmpty) ...[

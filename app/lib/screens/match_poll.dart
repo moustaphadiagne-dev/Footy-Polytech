@@ -352,6 +352,9 @@ class MaintenanceSheet extends StatefulWidget {
 
 class _MaintenanceSheetState extends State<MaintenanceSheet> {
   final _msg = TextEditingController();
+  final _url = TextEditingController();
+  final _note = TextEditingController();
+  int _latest = 0;
   bool? _on;
   bool _saving = false;
 
@@ -363,6 +366,9 @@ class _MaintenanceSheetState extends State<MaintenanceSheet> {
       setState(() {
         _on = d.data()?['maintenance'] == true;
         _msg.text = asStr(d.data()?['message']);
+        _url.text = asStr(d.data()?['apkUrl']);
+        _note.text = asStr(d.data()?['updateNote']);
+        _latest = asInt(d.data()?['latestBuild']);
       });
     });
   }
@@ -370,12 +376,16 @@ class _MaintenanceSheetState extends State<MaintenanceSheet> {
   @override
   void dispose() {
     _msg.dispose();
+    _url.dispose();
+    _note.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     setState(() => _saving = true);
-    final ok = await run(context, () => Data.setMaintenance(_on ?? false, _msg.text, widget.me.name),
+    final u = _url.text.trim();
+    if (u.isNotEmpty && !u.startsWith('https://')) return toast(context, 'Le lien doit commencer par https://');
+    final ok = await run(context, () => Data.setMaintenance(_on ?? false, _msg.text, widget.me.name, apkUrl: u, updateNote: _note.text),
         done: (_on ?? false) ? 'Maintenance activée' : 'L\'app est de nouveau ouverte');
     if (!mounted) return;
     setState(() => _saving = false);
@@ -389,7 +399,7 @@ class _MaintenanceSheetState extends State<MaintenanceSheet> {
       child: _on == null
           ? const SizedBox(height: 160, child: Loading())
           : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('MODE MAINTENANCE', style: big(24)),
+              Text('MAINTENANCE ET MISES À JOUR', style: big(24)),
               const SizedBox(height: 4),
               Text('Pendant une grosse mise à jour, les utilisateurs voient un écran « Mise à jour en cours ». '
                   'Toi et les responsables gardez l\'accès normal.', style: body(13, color: C.muted)),
@@ -406,6 +416,25 @@ class _MaintenanceSheetState extends State<MaintenanceSheet> {
                 maxLines: 3,
                 minLines: 2,
                 decoration: const InputDecoration(labelText: 'Message affiché (facultatif)', hintText: 'ex. De retour ce soir à 20h avec la fantasy !'),
+              ),
+              const SizedBox(height: 14),
+              Text('NOUVELLE VERSION ANDROID', style: body(12, weight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text('Dernière version construite : ${_latest == 0 ? 'aucune' : _latest}. Quand une version plus récente que celle '
+                  'd\'un téléphone existe, l\'app propose de la télécharger avec ce lien.', style: body(12, color: C.muted)),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _url,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: const InputDecoration(labelText: 'Lien de l\'APK (Google Drive)', hintText: 'https://drive.google.com/…'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _note,
+                maxLength: 200,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Message de mise à jour (facultatif)', hintText: 'ex. Dernier téléchargement avant longtemps !'),
               ),
               const SizedBox(height: 10),
               FilledButton(onPressed: _saving ? null : _save, child: const Text('ENREGISTRER')),
