@@ -137,7 +137,12 @@ jobs:
         run: |
           if [ -f shorebird.yaml ] && [ -n "$SHOREBIRD_TOKEN" ]; then
             echo "Version Shorebird : elle pourra recevoir des correctifs."
-            shorebird release android --artifact apk
+            # Même Flutter que celui qui a créé le dossier Android (3.38), sinon Gradle ne correspond pas.
+            shorebird flutter versions list > sb_versions.txt 2>&1 || true
+            V=$(grep -oE '3\.38\.[0-9]+' sb_versions.txt | sort -V | tail -1)
+            if [ -z "$V" ]; then cat sb_versions.txt; echo "::error::Aucune version Flutter 3.38 proposée par Shorebird."; exit 1; fi
+            echo "Flutter utilisé par Shorebird : $V"
+            shorebird release android --artifact apk --flutter-version=$V
           else
             echo "::warning::Shorebird n'est pas activé : version classique, sans correctifs."
             flutter build apk --release
@@ -161,4 +166,3 @@ jobs:
         run: |
           npm ci --prefix scripts --no-audit --no-fund
           node scripts/annoncer-version.js ${{ github.run_number }}
-
