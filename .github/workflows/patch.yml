@@ -1,0 +1,80 @@
+# Envoie une petite mise à jour aux téléphones Android SANS retélécharger l'APK (Shorebird).
+# Marche pour les changements de code Dart (écrans, textes, règles du jeu dans l'app).
+# Pas pour : nouveaux logos/images, nouvelle icône, nouveau module (pubspec) → « Construire l'APK ».
+# Les utilisateurs reçoivent le correctif au prochain redémarrage de l'app.
+name: Envoyer un correctif (sans retéléchargement)
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérifier
+        run: |
+          if [ -z "$SHOREBIRD_TOKEN" ]; then echo "::error::Secret SHOREBIRD_TOKEN manquant."; exit 1; fi
+          if [ ! -f app/shorebird.yaml ]; then echo "::error::Shorebird n'est pas activé : lance d'abord « Activer Shorebird », puis « Construire l'APK »."; exit 1; fi
+
+      # Le correctif vise la dernière version publiée dans Releases (vN).
+      - name: Trouver la version à corriger
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(gh release list --limit 1 --json tagName -q '.[0].tagName' | tr -d 'v')
+          if [ -z "$N" ]; then echo "::error::Aucune version dans Releases : lance d'abord « Construire l'APK »."; exit 1; fi
+          echo "N=$N" >> $GITHUB_ENV
+          echo "Correctif pour la version $N"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.38.x
+          cache: true
+
+      - uses: shorebirdtech/setup-shorebird@v1
+        with:
+          cache: true
+
+      - name: Préparer le projet (comme pour la version)
+        working-directory: app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          sed -i "s/^version:.*/version: 1.0.$N+$N/" pubspec.yaml
+          printf '// Écrit par le robot : ne pas modifier.\nconst appBuild = %s;\n' "$N" > lib/build_info.dart
+          if ! grep -q "shorebird.yaml" pubspec.yaml; then
+            sed -i 's#^    - assets/logos/#    - assets/logos/\n    - shorebird.yaml#' pubspec.yaml
+          fi
+          flutter create --org sn.ept --project-name footy --platforms android .
+          rm -f test/widget_test.dart
+          flutter pub get
+          dart run tool/patch_platforms.dart
+          dart run flutter_launcher_icons
+          node tool/gen_firebase_options.js
+          mkdir -p ~/.android
+          cp ci/debug.keystore ~/.android/debug.keystore
+
+      - name: Vérifier le code
+        working-directory: app
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
+
+      - name: Envoyer le correctif
+        working-directory: app
+        run: shorebird patch android --release-version=1.0.$N+$N
+
+      - name: Résumé
+        run: echo "Correctif envoyé pour la version $N. Les téléphones Android le reçoivent au prochain redémarrage de l'app."
