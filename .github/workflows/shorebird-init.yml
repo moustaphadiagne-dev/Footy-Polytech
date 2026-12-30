@@ -1,0 +1,58 @@
+# À lancer UNE SEULE FOIS : crée l'app sur Shorebird et enregistre app/shorebird.yaml dans le dépôt.
+# Avant : secret SHOREBIRD_TOKEN créé avec le rôle « App Manager » (voir le guide).
+name: Activer Shorebird (une seule fois)
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  init:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérifier
+        run: |
+          if [ -z "$SHOREBIRD_TOKEN" ]; then echo "::error::Secret SHOREBIRD_TOKEN manquant (Settings > Secrets and variables > Actions)."; exit 1; fi
+          if [ -f app/shorebird.yaml ]; then echo "Shorebird est déjà activé (app/shorebird.yaml existe). Rien à faire."; exit 0; fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.38.x
+          cache: true
+
+      - uses: shorebirdtech/setup-shorebird@v1
+        with:
+          cache: true
+
+      - name: Créer l'app sur Shorebird
+        working-directory: app
+        run: |
+          if [ -f shorebird.yaml ]; then exit 0; fi
+          flutter create --org sn.ept --project-name footy --platforms android .
+          rm -f test/widget_test.dart
+          flutter pub get
+          yes "" | shorebird init --force || true
+          if [ ! -f shorebird.yaml ]; then echo "::error::shorebird init n'a pas créé shorebird.yaml (voir les lignes au-dessus)."; exit 1; fi
+          echo "----- shorebird.yaml -----"; cat shorebird.yaml
+
+      - name: Enregistrer shorebird.yaml dans le dépôt
+        run: |
+          git config user.name "footy-robot"
+          git config user.email "footy-robot@users.noreply.github.com"
+          git add app/shorebird.yaml
+          git commit -m "Activer Shorebird" || exit 0
+          git push
+          echo "Shorebird est activé. Lance maintenant « Construire l'APK » : ce sera la version qui reçoit les correctifs."
