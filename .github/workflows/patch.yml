@@ -31,18 +31,22 @@ jobs:
         run: |
           N=$(gh release list --limit 1 --json tagName -q '.[0].tagName' | tr -d 'v')
           if [ -z "$N" ]; then echo "::error::Aucune version dans Releases : lance d'abord « Construire l'APK »."; exit 1; fi
+          FV=$(gh release view "v$N" --json body -q .body | grep -oE 'flutter=[0-9]+\.[0-9]+\.[0-9]+' | cut -d= -f2)
+          if [ -z "$FV" ]; then echo "::error::La version $N n'a pas été construite avec Shorebird : lance « Construire l'APK » une fois."; exit 1; fi
           echo "N=$N" >> $GITHUB_ENV
-          echo "Correctif pour la version $N"
+          echo "FV=$FV" >> $GITHUB_ENV
+          echo "Correctif pour la version $N (Flutter $FV)"
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
+      # Exactement le même Flutter que la version à corriger.
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.38.x
+          flutter-version: ${{ env.FV }}
           cache: true
 
       - uses: shorebirdtech/setup-shorebird@v1
