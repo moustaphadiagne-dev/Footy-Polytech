@@ -179,7 +179,7 @@ class FeedbackListScreen extends StatelessWidget {
             final list = snap.data ?? const <Map<String, dynamic>>[];
             final avg = list.isEmpty ? 0.0 : list.fold<int>(0, (a, f) => a + asInt(f['rating'])) / list.length;
             return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-              const ScreenHeader(title: 'Avis des utilisateurs', back: true),
+              const ScreenHeader(title: 'Avis et sondages', back: true),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

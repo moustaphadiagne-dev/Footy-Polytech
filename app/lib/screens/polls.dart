@@ -127,6 +127,8 @@ class PollsAdminSection extends StatelessWidget {
           Row(children: [
             Expanded(child: Text('SONDAGES', style: big(22))),
             FilledButton.icon(
+              // largeur fixe : le thème donne aux boutons toute la largeur, impossible dans une ligne
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 16)),
               icon: const Icon(Icons.add, size: 18),
               label: const Text('NOUVEAU'),
               onPressed: () => showModalBottomSheet<void>(
