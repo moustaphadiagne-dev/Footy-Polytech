@@ -69,10 +69,9 @@ export function dayLabel(d: Date): string {
   return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
-/** Heures calmes : pas de notification « non urgente » entre 22:00 et 07:00. */
+/** Heures calmes : pas de notification « non urgente » entre 00:00 et 07:00. */
 export function quietHours(now: Date): boolean {
-  const h = now.getUTCHours();
-  return h >= 22 || h < 7;
+  return now.getUTCHours() < 7;
 }
 
 // ---- Données ----

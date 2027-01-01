@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { db, loadMatches, loadPlayers, Player, Timestamp } from "./common";
 import { computeFantasy, fantasyLock } from "./fantasy";
 import { closeManOfTheMatch, matchNotifications } from "./matches";
+import { pollNotifications } from "./polls";
 import { computeSeason } from "./stats";
 import { finalizeWeeks, sundayReminder, updateCurrentWeek } from "./weeks";
 
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
   };
 
   await step("Notifications des matchs", () => matchNotifications(matches, now), undefined);
+  await step("Nouveaux sondages", () => pollNotifications(now), undefined);
   const hdmChanged = await step("Homme du match", () => closeManOfTheMatch(matches, now), false);
   await step("Semaine en cours", () => updateCurrentWeek(matches, players, now), undefined);
   await step("Rappel du dimanche", () => sundayReminder(now), undefined);
