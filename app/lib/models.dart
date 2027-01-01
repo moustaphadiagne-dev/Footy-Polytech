@@ -51,7 +51,7 @@ const fantasyTeamSize = 5; // 1 gardien + 4 joueurs de champ
 const fantasyMaxPerPromo = 2;
 
 const scoringRules = [
-  ['Match joué', '+1'],
+  ['Titulaire / remplaçant entré en jeu', '+2 / +1'],
   ['But (attaquant / milieu / défenseur ou gardien)', '+4 / +5 / +6'],
   ['Passe décisive', '+3'],
   ['Aucun but encaissé (défenseur, gardien)', '+4'],
@@ -214,6 +214,16 @@ class CardEvent {
   Map<String, dynamic> toMap() => {'pid': pid, 'team': team, 'color': color, 'min': min};
 }
 
+/// Remplacement pendant le direct : [out] sort, [inn] entre.
+class Sub {
+  final String team, out, inn;
+  final int min;
+  const Sub({required this.team, required this.out, required this.inn, this.min = 0});
+  factory Sub.fromMap(Map<String, dynamic> m) =>
+      Sub(team: asStr(m['team']), out: asStr(m['out']), inn: asStr(m['in']), min: asInt(m['min']));
+  Map<String, dynamic> toMap() => {'team': team, 'out': out, 'in': inn, 'min': min};
+}
+
 class Game {
   final String id;
   final String home, away;
@@ -235,6 +245,10 @@ class Game {
   final DateTime? liveStart;
   final List<Goal> liveGoals;
   final Map<String, dynamic> liveNames;
+  final List<Sub> liveSubs;
+  // Compositions officielles : compo[promo] = {xi: [ids], subs: [ids]}.
+  final Map<String, dynamic> compo;
+  final List<String> starters; // titulaires, enregistrés à la validation (points fantasy)
 
   Game(DocumentSnapshot<Map<String, dynamic>> d)
       : id = d.id,
@@ -258,7 +272,10 @@ class Game {
         liveOn = asMap(d.data()?['live'])['on'] == true,
         liveStart = asDate(asMap(d.data()?['live'])['start']),
         liveGoals = asList(asMap(d.data()?['live'])['goals']).map((g) => Goal.fromMap(asMap(g))).toList(),
-        liveNames = asMap(asMap(d.data()?['live'])['names']);
+        liveNames = asMap(asMap(d.data()?['live'])['names']),
+        liveSubs = asList(asMap(d.data()?['live'])['subs']).map((x) => Sub.fromMap(asMap(x))).toList(),
+        compo = asMap(d.data()?['compo']),
+        starters = asList(d.data()?['starters']).map((e) => '$e').toList();
 
   bool get validated => status == 'valide';
   int get homeScore => goals.where((g) => g.team == home).length;
@@ -266,8 +283,25 @@ class Game {
   String get title => '${promoLabel(home)} – ${promoLabel(away)}';
   String get score => '$homeScore – $awayScore';
   String nameOf(String pid) {
-    final n = asStr(names[pid]).isNotEmpty ? asStr(names[pid]) : asStr(liveNames[pid]);
+    var n = asStr(names[pid]);
+    if (n.isEmpty) n = asStr(liveNames[pid]);
+    if (n.isEmpty) n = asStr(asMap(compo['names'])[pid]);
     return n.isEmpty ? 'Joueur' : n;
+  }
+
+  List<String> xiOf(String team) => asList(asMap(compo[team])['xi']).map((e) => '$e').toList();
+  List<String> benchOf(String team) => asList(asMap(compo[team])['subs']).map((e) => '$e').toList();
+  bool hasCompo(String team) => xiOf(team).isNotEmpty;
+  bool get anyCompo => hasCompo(home) || hasCompo(away);
+
+  /// Joueurs sur le terrain d'une équipe pendant le direct (onze de départ ± remplacements).
+  List<String> onPitch(String team) {
+    final on = [...xiOf(team)];
+    for (final s in liveSubs.where((s) => s.team == team)) {
+      on.remove(s.out);
+      if (s.inn.isNotEmpty && !on.contains(s.inn)) on.add(s.inn);
+    }
+    return on;
   }
 
   /// Match en cours de direct (pas encore validé).
