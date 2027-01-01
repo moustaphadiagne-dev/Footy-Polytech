@@ -15,6 +15,7 @@ class MaPromoScreen extends StatefulWidget {
 
 class _MaPromoScreenState extends State<MaPromoScreen> {
   int _sort = 0; // 0 buts, 1 passes, 2 numéro
+  late String _promo = widget.promo; // promo affichée : la sienne au départ, les autres en un geste
 
   @override
   Widget build(BuildContext context) {
@@ -24,10 +25,10 @@ class _MaPromoScreenState extends State<MaPromoScreen> {
           stream: seasonRef.snapshots(),
           builder: (context, snap) {
             final season = snap.hasData ? SeasonStats(snap.data!) : null;
-            final s = season?.standingOf(widget.promo);
-            final rank = season?.rankOf(widget.promo) ?? 0;
+            final s = season?.standingOf(_promo);
+            final rank = season?.rankOf(_promo) ?? 0;
             final squad = (season?.players.values ?? const <Player>[])
-                .where((p) => p.promo == widget.promo && p.active)
+                .where((p) => p.promo == _promo && p.active)
                 .toList()
               ..sort((a, b) {
                 if (_sort == 2) return a.num.compareTo(b.num);
@@ -38,19 +39,30 @@ class _MaPromoScreenState extends State<MaPromoScreen> {
             Widget col(String t, double w, {TextStyle? style}) =>
                 SizedBox(width: w, child: Text(t, textAlign: TextAlign.center, style: style ?? body(14)));
             return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-              const ScreenHeader(title: 'Ma promo', subtitle: 'Effectif et statistiques', back: true),
+              ScreenHeader(
+                title: _promo == widget.promo ? 'Ma promo' : promoLabel(_promo),
+                subtitle: 'Effectif et statistiques',
+                back: true,
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  // Voir l'effectif des autres promos sans changer la sienne.
+                  PillTabs(
+                    labels: [for (final p in promoCodes) promoLabel(p)],
+                    index: promoCodes.indexOf(_promo).clamp(0, promoCodes.length - 1),
+                    onChanged: (i) => setState(() => _promo = promoCodes[i]),
+                  ),
+                  const SizedBox(height: 12),
                   Panel(
                     dark: true,
                     child: Column(children: [
                       Row(children: [
-                        PromoShield(promo: widget.promo, width: 72, light: true),
+                        PromoShield(promo: _promo, width: 72, light: true),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(promoLabel(widget.promo).toUpperCase(), style: big(28, color: C.onInk)),
+                            Text(promoLabel(_promo).toUpperCase(), style: big(28, color: C.onInk)),
                             const SizedBox(height: 4),
                             Text(
                               s == null || s.j == 0
