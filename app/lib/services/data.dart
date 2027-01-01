@@ -246,12 +246,14 @@ class Data {
     required List<String> lineup,
     required Map<String, String> names,
     required String byName,
+    List<String> starters = const [],
   }) async {
     final wasValidated = m.validated;
     await matches.doc(m.id).update({
       'goals': goals.map((g) => g.toMap()).toList(),
       'cards': cards.map((c) => c.toMap()).toList(),
       'lineup': lineup,
+      'starters': starters,
       'names': names,
       'status': 'valide',
       'live.on': false,
@@ -279,6 +281,33 @@ class Data {
   static Future<void> stopLive(Game m, String byName) async {
     await matches.doc(m.id).update({'live.on': false});
     await log(byName, 'a arrêté le direct de ${m.title}');
+  }
+
+  /// Publie (ou corrige) la composition d'une équipe : onze de départ et remplaçants.
+  static Future<void> saveCompo(Game m, String team, List<String> xi, List<String> bench, Map<String, String> names, String byName) async {
+    await matches.doc(m.id).update({
+      'compo.$team.xi': xi,
+      'compo.$team.subs': bench,
+      'compo.$team.at': FieldValue.serverTimestamp(),
+      for (final e in names.entries) 'compo.names.${e.key}': e.value,
+    });
+    await log(byName, 'a publié la compo de ${promoLabel(team)} pour ${m.title}');
+  }
+
+  /// Ajoute ou retire un remplacement du direct (transaction, comme pour les buts).
+  static Future<void> editLiveSubs(String matchId, {Sub? add, int? removeAt, Map<String, String> names = const {}}) async {
+    final ref = matches.doc(matchId);
+    await fs.runTransaction((t) async {
+      final m = Game(await t.get(ref));
+      final subs = [...m.liveSubs];
+      if (add != null) subs.add(add);
+      if (removeAt != null && removeAt >= 0 && removeAt < subs.length) subs.removeAt(removeAt);
+      subs.sort((a, b) => a.min.compareTo(b.min));
+      t.update(ref, {
+        'live.subs': subs.map((x) => x.toMap()).toList(),
+        for (final e in names.entries) 'live.names.${e.key}': e.value,
+      });
+    });
   }
 
   /// Ajoute ou retire un but du direct (relit le match pour ne pas écraser un but ajouté par un autre responsable).
