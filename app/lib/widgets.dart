@@ -331,7 +331,8 @@ const _defaultJersey = JerseyStyle(
 class Jersey extends StatelessWidget {
   final String promo;
   final double size;
-  const Jersey({super.key, required this.promo, this.size = 58});
+  final String? label; // texte sur la poitrine (par défaut la promo, ou le numéro dans les compos)
+  const Jersey({super.key, required this.promo, this.size = 58, this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -345,7 +346,8 @@ class Jersey extends StatelessWidget {
           left: 0,
           right: 0,
           top: size * .42,
-          child: Text(promoLabel(promo), textAlign: TextAlign.center, style: big(size * .22, color: style.text, height: 1)),
+          child: Text(label ?? promoLabel(promo),
+              textAlign: TextAlign.center, style: big(label != null ? size * .3 : size * .22, color: style.text, height: 1)),
         ),
       ]),
     );
