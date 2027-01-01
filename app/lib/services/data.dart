@@ -254,12 +254,47 @@ class Data {
       'lineup': lineup,
       'names': names,
       'status': 'valide',
+      'live.on': false,
       'updatedAt': FieldValue.serverTimestamp(),
       'updatedBy': uid,
     });
     final h = goals.where((g) => g.team == m.home).length;
     final a = goals.where((g) => g.team == m.away).length;
     await log(byName, '${wasValidated ? 'a corrigé' : 'a validé'} ${m.title} ($h – $a)');
+  }
+
+  // ---------- Direct ----------
+
+  /// Coup d'envoi du direct. Le match reste « programmé » : rien n'est compté avant la validation.
+  static Future<void> startLive(Game m, String byName) async {
+    await matches.doc(m.id).update({
+      'live.on': true,
+      'live.start': FieldValue.serverTimestamp(),
+      'live.by': byName,
+    });
+    await log(byName, 'a lancé le direct de ${m.title}');
+  }
+
+  /// Arrête le direct sans rien valider (erreur, match annulé…). Les buts saisis sont gardés.
+  static Future<void> stopLive(Game m, String byName) async {
+    await matches.doc(m.id).update({'live.on': false});
+    await log(byName, 'a arrêté le direct de ${m.title}');
+  }
+
+  /// Ajoute ou retire un but du direct (relit le match pour ne pas écraser un but ajouté par un autre responsable).
+  static Future<void> editLiveGoals(String matchId, {Goal? add, int? removeAt, Map<String, String> names = const {}}) async {
+    final ref = matches.doc(matchId);
+    await fs.runTransaction((t) async {
+      final m = Game(await t.get(ref));
+      final goals = [...m.liveGoals];
+      if (add != null) goals.add(add);
+      if (removeAt != null && removeAt >= 0 && removeAt < goals.length) goals.removeAt(removeAt);
+      goals.sort((a, b) => a.min.compareTo(b.min));
+      t.update(ref, {
+        'live.goals': goals.map((g) => g.toMap()).toList(),
+        for (final e in names.entries) 'live.names.${e.key}': e.value,
+      });
+    });
   }
 
   // ---------- Responsables ----------
