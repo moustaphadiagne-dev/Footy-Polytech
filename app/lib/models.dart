@@ -230,6 +230,11 @@ class Game {
   final Map<String, int> picks; // pronostics « qui va l'emporter » : home / draw / away
   final String hdm; // id de l'homme du match une fois le vote clos
   final Map<String, dynamic> names; // id → nom, pour afficher sans relire les joueurs
+  // Direct : rempli pendant le match par un responsable, sans valider le match.
+  final bool liveOn;
+  final DateTime? liveStart;
+  final List<Goal> liveGoals;
+  final Map<String, dynamic> liveNames;
 
   Game(DocumentSnapshot<Map<String, dynamic>> d)
       : id = d.id,
@@ -249,14 +254,33 @@ class Game {
         tally = asMap(d.data()?['tally']).map((k, v) => MapEntry(k, asInt(v))),
         picks = asMap(d.data()?['picks']).map((k, v) => MapEntry(k, asInt(v))),
         hdm = asStr(d.data()?['hdm']),
-        names = asMap(d.data()?['names']);
+        names = asMap(d.data()?['names']),
+        liveOn = asMap(d.data()?['live'])['on'] == true,
+        liveStart = asDate(asMap(d.data()?['live'])['start']),
+        liveGoals = asList(asMap(d.data()?['live'])['goals']).map((g) => Goal.fromMap(asMap(g))).toList(),
+        liveNames = asMap(asMap(d.data()?['live'])['names']);
 
   bool get validated => status == 'valide';
   int get homeScore => goals.where((g) => g.team == home).length;
   int get awayScore => goals.where((g) => g.team == away).length;
   String get title => '${promoLabel(home)} – ${promoLabel(away)}';
   String get score => '$homeScore – $awayScore';
-  String nameOf(String pid) => asStr(names[pid]).isEmpty ? 'Joueur' : asStr(names[pid]);
+  String nameOf(String pid) {
+    final n = asStr(names[pid]).isNotEmpty ? asStr(names[pid]) : asStr(liveNames[pid]);
+    return n.isEmpty ? 'Joueur' : n;
+  }
+
+  /// Match en cours de direct (pas encore validé).
+  bool get isLive => liveOn && !validated;
+  int get liveHome => liveGoals.where((g) => g.team == home).length;
+  int get liveAway => liveGoals.where((g) => g.team == away).length;
+
+  /// Minute de jeu depuis le coup d'envoi du direct (0 si pas commencé).
+  int get liveMinute {
+    if (liveStart == null) return 0;
+    final m = nowSn().difference(liveStart!).inMinutes + 1;
+    return m < 1 ? 1 : m;
+  }
 
   bool get votesOpen {
     final now = nowSn();
