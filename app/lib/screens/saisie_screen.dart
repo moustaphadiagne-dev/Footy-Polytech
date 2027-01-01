@@ -45,15 +45,23 @@ class _SaisieScreenState extends State<SaisieScreen> {
         _m = m;
         _homeSquad = home;
         _awaySquad = away;
+        // Fin d'un direct : les buts saisis pendant le match sont repris (buteurs et passeurs cochés).
+        final fromLive = m.goals.isEmpty && m.liveGoals.isNotEmpty && !m.validated;
         _goals
           ..clear()
-          ..addAll(m.goals);
+          ..addAll(fromLive ? m.liveGoals : m.goals);
         _cards
           ..clear()
           ..addAll(m.cards);
         _lineup
           ..clear()
           ..addAll(m.lineup);
+        if (fromLive) {
+          for (final g in m.liveGoals) {
+            if (g.scorer.isNotEmpty) _lineup.add(g.scorer);
+            if (g.assist.isNotEmpty) _lineup.add(g.assist);
+          }
+        }
         _loading = false;
       });
     } catch (e) {

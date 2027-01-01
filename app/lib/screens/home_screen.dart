@@ -5,6 +5,7 @@ import '../services/data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'admin_screen.dart';
+import 'live_screen.dart';
 import 'ma_promo_screen.dart';
 import 'match_poll.dart';
 import 'settings_screen.dart';
@@ -26,8 +27,14 @@ class HomeScreen extends StatelessWidget {
           builder: (context, upSnap) => StreamBuilder<List<Game>>(
           stream: Data.pastMatches(limit: 10),
           builder: (context, pastSnap) {
-            final upcoming = (upSnap.data ?? const <Game>[]).where((m) => !m.validated).toList();
             final past = pastSnap.data ?? const <Game>[];
+            // Matchs en direct (commencés il y a peu ou pas encore validés).
+            final liveIds = <String>{};
+            final live = <Game>[
+              for (final m in [...(upSnap.data ?? const <Game>[]), ...past])
+                if (m.isLive && liveIds.add(m.id)) m,
+            ];
+            final upcoming = (upSnap.data ?? const <Game>[]).where((m) => !m.validated && !m.isLive).toList();
             final matches = [...past, ...upcoming];
             final results = past.where((m) => m.validated).take(3).toList();
             return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
@@ -66,11 +73,29 @@ class HomeScreen extends StatelessWidget {
                     const SizedBox(height: 14),
                     _myPromo(context, season),
                   ],
+                  for (final m in live) ...[
+                    const SectionTitle('En direct'),
+                    LiveCard(
+                      match: m,
+                      onTap: me.isStaff ? () => _open(context, LiveControlScreen(me: me, matchId: m.id)) : null,
+                    ),
+                    const SizedBox(height: 10),
+                    CommentsPreview(match: m, me: me),
+                  ],
                   const SectionTitle('Prochain match'),
                   if (upcoming.isEmpty)
                     const Panel(child: Text('Aucun match programmé pour le moment.'))
                   else ...[
                     _nextMatch(upcoming.first),
+                    // Responsables : le direct se lance à partir d'une heure avant le coup d'envoi.
+                    if (me.isStaff && nowSn().isAfter(upcoming.first.kickoff.subtract(const Duration(hours: 1)))) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text('LANCER LE DIRECT'),
+                        onPressed: () => _open(context, LiveControlScreen(me: me, matchId: upcoming.first.id)),
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     MatchPoll(match: upcoming.first),
                     const SizedBox(height: 10),

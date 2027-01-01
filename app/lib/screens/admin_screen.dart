@@ -6,6 +6,7 @@ import '../services/data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'effectifs_screen.dart';
+import 'live_screen.dart';
 import 'feedback_screen.dart';
 import 'match_poll.dart';
 import 'programmer_screen.dart';
@@ -59,13 +60,20 @@ class AdminScreen extends StatelessWidget {
                                 ),
                               ]),
                             ),
-                            const Tag('À SAISIR', bg: C.live, fg: Colors.white),
+                            m.isLive ? const LiveTag() : const Tag('À SAISIR', bg: C.live, fg: Colors.white),
                           ]),
                           const SizedBox(height: 10),
                           FilledButton(
                             style: FilledButton.styleFrom(backgroundColor: C.bg, foregroundColor: C.ink),
                             onPressed: () => _open(context, SaisieScreen(me: me, matchId: m.id)),
                             child: const Text('SAISIR LE MATCH'),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(foregroundColor: C.onInk, side: const BorderSide(color: C.onInk, width: 2)),
+                            icon: const Icon(Icons.play_arrow),
+                            label: Text(m.isLive ? 'CONTINUER LE DIRECT' : 'SUIVRE EN DIRECT'),
+                            onPressed: () => _open(context, LiveControlScreen(me: me, matchId: m.id)),
                           ),
                           const SizedBox(height: 12),
                         ],
