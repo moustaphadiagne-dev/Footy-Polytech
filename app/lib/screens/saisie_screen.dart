@@ -56,6 +56,15 @@ class _SaisieScreenState extends State<SaisieScreen> {
         _lineup
           ..clear()
           ..addAll(m.lineup);
+        // Compos publiées : titulaires et remplaçants entrés en jeu sont pré-cochés.
+        if (!m.validated && m.lineup.isEmpty) {
+          for (final team in [m.home, m.away]) {
+            _lineup.addAll(m.xiOf(team));
+          }
+          for (final x in m.liveSubs) {
+            if (x.inn.isNotEmpty) _lineup.add(x.inn);
+          }
+        }
         if (fromLive) {
           for (final g in m.liveGoals) {
             if (g.scorer.isNotEmpty) _lineup.add(g.scorer);
@@ -235,6 +244,13 @@ class _SaisieScreenState extends State<SaisieScreen> {
     for (final pid in _lineup) {
       names[pid] = _name(pid);
     }
+    // Titulaires (+2 en fantasy) : le onze publié ; sans compo, tous ceux qui ont joué comptent comme titulaires.
+    final starters = <String>[];
+    for (final team in [m.home, m.away]) {
+      final squadIds = _squad(team).map((p) => p.id).toSet();
+      final played = _lineup.where(squadIds.contains);
+      starters.addAll(m.hasCompo(team) ? played.where(m.xiOf(team).contains) : played);
+    }
     setState(() => _saving = true);
     final ok = await run(
       context,
@@ -243,6 +259,7 @@ class _SaisieScreenState extends State<SaisieScreen> {
         goals: List.of(_goals),
         cards: List.of(_cards),
         lineup: _lineup.toList(),
+        starters: starters,
         names: names,
         byName: widget.me.name,
       ),
@@ -369,7 +386,9 @@ class _SaisieScreenState extends State<SaisieScreen> {
               const SectionTitle('Feuille de match'),
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                child: Text('Coche tous les joueurs qui ont joué : ils marquent 1 point fantasy et peuvent être élus homme du match.',
+                child: Text(m.anyCompo
+                        ? 'Coche tous les joueurs qui ont joué. Les titulaires de la compo marquent 2 points fantasy, les remplaçants entrés en jeu 1 point.'
+                        : 'Coche tous les joueurs qui ont joué : sans compo publiée, ils comptent comme titulaires (2 points fantasy).',
                     style: body(12, color: C.muted)),
               ),
               for (final team in [m.home, m.away]) ...[

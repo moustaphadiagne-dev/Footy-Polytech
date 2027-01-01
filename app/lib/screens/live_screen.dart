@@ -6,6 +6,7 @@ import '../models.dart';
 import '../services/data.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'compo_screen.dart';
 import 'saisie_screen.dart';
 
 /// Carte « EN DIRECT » de l'accueil : score et buts, mis à jour instantanément pour tout le monde.
@@ -75,6 +76,23 @@ class _LiveCardState extends State<LiveCard> {
                     '${g.min > 0 ? "${g.min}' · " : ''}${g.scorer.isEmpty ? 'But contre son camp' : m.nameOf(g.scorer)} (${promoLabel(g.team)})'
                     '${g.assist.isEmpty ? '' : ' · passe de ${shortName(m.nameOf(g.assist))}'}',
                     style: body(12, color: C.onInk),
+                  ),
+                ),
+              ]),
+            ),
+        ],
+        if (m.liveSubs.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          for (final x in m.liveSubs)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Row(children: [
+                const Icon(Icons.swap_horiz, size: 14, color: C.onInkMuted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${x.min > 0 ? "${x.min}' · " : ''}${shortName(m.nameOf(x.inn))} remplace ${shortName(m.nameOf(x.out))} (${promoLabel(x.team)})',
+                    style: body(12, color: C.onInkMuted),
                   ),
                 ),
               ]),
@@ -237,6 +255,80 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
         }));
   }
 
+  Future<void> _addSub(Game m, String team) async {
+    List<Player> squad;
+    try {
+      squad = await _squad(team);
+    } catch (e) {
+      if (mounted) toast(context, friendlyError(e));
+      return;
+    }
+    if (!mounted) return;
+    final byId = {for (final p in squad) p.id: p};
+    // Avec une compo : sortants = joueurs sur le terrain, entrants = banc pas encore entré. Sans compo : tout l'effectif.
+    final pitch = m.onPitch(team);
+    final entered = m.liveSubs.where((x) => x.team == team).map((x) => x.inn).toSet();
+    final outs = m.hasCompo(team) ? [for (final id in pitch) if (byId[id] != null) byId[id]!] : squad;
+    final ins = m.hasCompo(team)
+        ? [for (final id in m.benchOf(team)) if (byId[id] != null && !entered.contains(id) && !pitch.contains(id)) byId[id]!]
+        : squad;
+    String out = '';
+    String inn = '';
+    final minute = TextEditingController(text: m.liveMinute > 0 ? '${m.liveMinute}' : '');
+    final sub = await showModalBottomSheet<Sub>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(c).viewInsets.bottom),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('REMPLACEMENT ${promoLabel(team).toUpperCase()}', style: big(24)),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: out.isEmpty ? null : out,
+              decoration: const InputDecoration(labelText: 'Joueur qui sort'),
+              items: [for (final p in outs) DropdownMenuItem(value: p.id, child: Text('${p.num} · ${p.name}'))],
+              onChanged: (v) => set(() => out = v ?? ''),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: inn.isEmpty ? null : inn,
+              decoration: const InputDecoration(labelText: 'Joueur qui entre'),
+              items: [for (final p in ins) DropdownMenuItem(value: p.id, child: Text('${p.num} · ${p.name}'))],
+              onChanged: (v) => set(() => inn = v ?? ''),
+            ),
+            if (m.hasCompo(team) && ins.isEmpty) ...[
+              const SizedBox(height: 6),
+              Text('Plus personne sur le banc de la compo publiée.', style: body(12, color: C.live)),
+            ],
+            const SizedBox(height: 10),
+            TextField(controller: minute, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Minute')),
+            const SizedBox(height: 14),
+            FilledButton(
+              onPressed: () {
+                if (out.isEmpty || inn.isEmpty) {
+                  toast(c, 'Choisis le joueur qui sort et celui qui entre.');
+                  return;
+                }
+                if (out == inn) {
+                  toast(c, 'Ce sont deux joueurs différents.');
+                  return;
+                }
+                Navigator.pop(c, Sub(team: team, out: out, inn: inn, min: int.tryParse(minute.text.trim()) ?? 0));
+              },
+              child: const Text('VALIDER LE REMPLACEMENT'),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (sub == null) return;
+    await _run(() => Data.editLiveSubs(m.id, add: sub, names: {
+          sub.out: byId[sub.out]?.name ?? '',
+          sub.inn: byId[sub.inn]?.name ?? '',
+        }));
+  }
+
   Future<bool> _confirm(String title, String text, String ok) async =>
       await showDialog<bool>(
         context: context,
@@ -321,6 +413,59 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
           ),
         ],
       ]),
+      const SizedBox(height: 8),
+      Row(children: [
+        for (final team in [m.home, m.away]) ...[
+          if (team == m.away) const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+              icon: const Icon(Icons.swap_horiz, size: 18),
+              label: Text('CHANGEMENT ${promoLabel(team).toUpperCase()}', maxLines: 1, overflow: TextOverflow.ellipsis),
+              onPressed: _busy ? null : () => _addSub(m, team),
+            ),
+          ),
+        ],
+      ]),
+      const SizedBox(height: 6),
+      TextButton.icon(
+        icon: const Icon(Icons.groups_outlined, size: 18),
+        label: Text(m.anyCompo ? 'Voir ou corriger les compos' : 'Publier les compos'),
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => CompoEditScreen(me: widget.me, matchId: m.id)),
+        ),
+      ),
+      if (m.liveSubs.isNotEmpty) ...[
+        const SectionTitle('Remplacements'),
+        for (var i = 0; i < m.liveSubs.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Panel(
+              padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+              radius: 14,
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                    '${m.liveSubs[i].min > 0 ? "${m.liveSubs[i].min}' · " : ''}'
+                    '${shortName(m.nameOf(m.liveSubs[i].inn))} ↔ ${shortName(m.nameOf(m.liveSubs[i].out))} (${promoLabel(m.liveSubs[i].team)})',
+                    style: body(14, weight: FontWeight.w700),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Retirer ce remplacement',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          if (await _confirm('Retirer ce remplacement ?', 'Il disparaît du direct pour tout le monde.', 'Retirer')) {
+                            await _run(() => Data.editLiveSubs(m.id, removeAt: i));
+                          }
+                        },
+                ),
+              ]),
+            ),
+          ),
+      ],
       if (m.liveGoals.isNotEmpty) ...[
         const SectionTitle('Buts saisis'),
         for (var i = 0; i < m.liveGoals.length; i++)
@@ -361,7 +506,7 @@ class _LiveControlScreenState extends State<LiveControlScreen> {
             : () async {
                 if (!await _confirm(
                   'Fin du match ?',
-                  'Tu vas compléter la feuille de match : les buts sont déjà remplis, coche les joueurs présents et les cartons, puis valide. '
+                  'Tu vas compléter la feuille de match : les buts, les titulaires et les remplaçants entrés sont déjà remplis. Vérifie, ajoute les cartons, puis valide. '
                       'Le direct reste affiché jusqu\'à la validation.',
                   'Continuer',
                 )) {

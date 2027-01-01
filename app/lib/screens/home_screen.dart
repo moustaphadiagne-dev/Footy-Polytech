@@ -5,6 +5,7 @@ import '../services/data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'admin_screen.dart';
+import 'compo_screen.dart';
 import 'live_screen.dart';
 import 'ma_promo_screen.dart';
 import 'match_poll.dart';
@@ -79,6 +80,12 @@ class HomeScreen extends StatelessWidget {
                       match: m,
                       onTap: me.isStaff ? () => _open(context, LiveControlScreen(me: me, matchId: m.id)) : null,
                     ),
+                    if (m.anyCompo)
+                      TextButton.icon(
+                        icon: const Icon(Icons.groups_outlined, size: 18),
+                        label: const Text('Voir les compos'),
+                        onPressed: () => _open(context, CompoViewScreen(matchId: m.id, firstTeam: me.promo)),
+                      ),
                     const SizedBox(height: 10),
                     CommentsPreview(match: m, me: me),
                   ],
@@ -87,6 +94,23 @@ class HomeScreen extends StatelessWidget {
                     const Panel(child: Text('Aucun match programmé pour le moment.'))
                   else ...[
                     _nextMatch(upcoming.first),
+                    if (upcoming.first.anyCompo) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.groups_outlined),
+                        label: const Text('VOIR LES COMPOS'),
+                        onPressed: () => _open(context, CompoViewScreen(matchId: upcoming.first.id, firstTeam: me.promo)),
+                      ),
+                    ],
+                    // Responsables : les compos se publient dans les 48 h qui précèdent le match.
+                    if (me.isStaff && nowSn().isAfter(upcoming.first.kickoff.subtract(const Duration(hours: 48)))) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.edit_note),
+                        label: Text(upcoming.first.anyCompo ? 'CORRIGER LES COMPOS' : 'PUBLIER LES COMPOS'),
+                        onPressed: () => _open(context, CompoEditScreen(me: me, matchId: upcoming.first.id)),
+                      ),
+                    ],
                     // Responsables : le direct se lance à partir d'une heure avant le coup d'envoi.
                     if (me.isStaff && nowSn().isAfter(upcoming.first.kickoff.subtract(const Duration(hours: 1)))) ...[
                       const SizedBox(height: 8),
