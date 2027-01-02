@@ -10,8 +10,9 @@ export function matchPoints(m: Match, players: Map<string, Player>): Map<string,
   };
   const goals = m.goals ?? [];
   const conceded = (team: string) => goals.filter((g) => g.team !== team).length;
-  for (const pid of m.lineup ?? []) {
-    add(pid, 1);
+  const starters = m.starters ? new Set(m.starters) : null;
+  for (const pid of new Set(m.lineup ?? [])) {
+    add(pid, !starters || starters.has(pid) ? 2 : 1); // titulaire +2, remplaçant entré en jeu +1
     const p = players.get(pid);
     if (p && (p.pos === "DEF" || p.pos === "GB") && conceded(p.promo) === 0) add(pid, 4);
   }

@@ -89,6 +89,8 @@ export interface MatchDoc {
   goals?: Goal[];
   cards?: Card[];
   lineup?: string[];
+  starters?: string[]; // titulaires (absent sur les matchs saisis avant les compos : tous titulaires)
+  compo?: Record<string, unknown>;
   names?: Record<string, string>;
   voteOpen?: Timestamp;
   voteClose?: Timestamp;
